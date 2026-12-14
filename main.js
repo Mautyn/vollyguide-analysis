@@ -1,3 +1,5 @@
+import { hz, assign, readFrames, seekFrame } from "./analysis";
+let ai = [];
 import { validHalf } from "./track.js";
 import "@fontsource-variable/manrope";
 import "./style.css";
@@ -230,7 +232,9 @@ function paint() {
   if (model)
     draw(
       canvas,
-      local ? frames.get(Math.floor(t * 4)) || [] : demo(t),
+      local
+        ? ai[Math.floor(t * hz)] || frames.get(Math.floor(t * hz)) || []
+        : demo(t),
       teams,
       rotation,
       top,
@@ -254,9 +258,10 @@ function update() {
     $("note").innerHTML = who(e.player) + " · " + esc(e.name) + " · 0.25×";
   const rate = slow ? 0.25 : parseFloat($("speed").value);
   if (video.playbackRate !== rate) video.playbackRate = rate;
-  const index = Math.floor(t * 4);
+  const index = Math.floor(t * hz);
   if (
     local &&
+    !ai[index] &&
     detect &&
     index !== sample &&
     !video.seeking &&
@@ -266,9 +271,11 @@ function update() {
     sample = index;
   }
   if (local && model)
-    $("hint").textContent = frames.get(index)?.some(Boolean)
-      ? "Pozycje szacunkowe • 4 Hz"
-      : "Brak wykrytych koszulek w tej klatce";
+    $("hint").textContent = ai[index]
+      ? "AI · " + ai[index].filter(Boolean).length + " znaczników · 4 Hz"
+      : frames.get(index)?.some(Boolean)
+        ? "Pozycje szacunkowe • 4 Hz"
+        : "Brak wykrytych koszulek w tej klatce";
   paint();
 }
 let last = 0;
@@ -314,7 +321,7 @@ $("seek").oninput = (e) => jump(+e.target.value);
 $("speed").onchange = update;
 video.onseeked = update;
 video.onloadeddata = () => {
-  $("model").disabled = $("settings").disabled = false;
+  $("batch").disabled = $("model").disabled = $("settings").disabled = false;
   if (corners) detect = tracker(video, corners, teams);
   update();
 };
@@ -553,6 +560,7 @@ function settings(calibrate) {
       if (local && next.some((a, i) => a.color !== teams[i].color)) {
         corners = null;
         detect = null;
+        ai = [];
         frames.clear();
         view(false);
       }
@@ -629,6 +637,7 @@ function calibration() {
       corners = split() ? { halves: [first, points] } : points;
       save();
       detect = tracker(video, corners, teams);
+      ai = [];
       frames.clear();
       sample = -1;
       view(true);
@@ -777,6 +786,7 @@ $("file").onchange = () => {
     if (local) URL.revokeObjectURL(video.src);
     local = true;
     detect = null;
+    ai = [];
     frames.clear();
     sample = -1;
     filter = 0;
@@ -794,8 +804,9 @@ $("file").onchange = () => {
     }
     t = 0;
     duration = probe.duration;
-    $("model").disabled = $("settings").disabled = true;
+    $("batch").disabled = $("model").disabled = $("settings").disabled = true;
     video.src = url;
+    $("batch").hidden = false;
     $("tag").textContent = "NAGRANIE LOKALNE";
     $("sound").hidden = false;
     $("sound").innerHTML = icon(video.muted ? "volume-x" : "volume-2");
@@ -806,3 +817,139 @@ $("file").onchange = () => {
 };
 pause();
 render();
+
+$("batch").onclick = () => {
+  if (!corners) {
+    modal(
+      "Najpierw skalibruj boisko",
+      "<p>Wybierz klatkę z widocznymi liniami. Po kalibracji ponownie kliknij Analiza AI.</p>",
+      () => setTimeout(() => settings(true), 0),
+      "Ustaw drużyny",
+    );
+    return;
+  }
+  const id = JSON.stringify([1, key, corners, teams.map((a) => a.color), hz]);
+  const total = Math.ceil(duration * hz);
+  modal(
+    "Analiza całego meczu",
+    `
+ <p>CenterNet wyszukuje osoby na tym urządzeniu 4 razy na sekundę filmu. Numery to szacowane przypisania. Pozostaw kartę otwartą i wyłącz usypianie komputera.</p>
+ <progress id="aiProgress"></progress><small id="aiStatus" role="status"></small>
+ <button type="button" class="primary" id="runAI"></button>
+ <div class="row actions"><button type="button" id="saveAI">Pobierz wynik JSON</button>
+ <button type="button" id="loadAI">Wczytaj wynik</button></div>
+ <input id="aiFile" type="file" accept=".json" hidden>
+ <small>Po pauzie pobierz wynik przed zamknięciem strony lub zmianą kalibracji. Aby wznowić, otwórz ten sam film i wczytaj JSON przy tej samej kalibracji.</small>`,
+  );
+  let running = false,
+    stop = false;
+  const status = $("aiStatus"),
+    run = $("runAI"),
+    bar = $("aiProgress");
+  const progress = (message = "") => {
+    bar.max = total;
+    bar.value = ai.length;
+    status.textContent =
+      ai.length +
+      " / " +
+      total +
+      " klatek · " +
+      ((100 * ai.length) / total).toFixed(1) +
+      "% " +
+      message;
+    run.textContent = running
+      ? "Wstrzymaj"
+      : ai.length === total
+        ? "Zakończono"
+        : ai.length
+          ? "Wznów analizę"
+          : "Rozpocznij analizę";
+    run.disabled = ai.length === total || stop;
+    $("saveAI").disabled = running || !ai.length;
+    $("loadAI").disabled = running;
+    $("close").disabled = running;
+  };
+  const cancel = (e) => {
+    if (running) e.preventDefault();
+  };
+  dialog.addEventListener("cancel", cancel);
+  dialog.addEventListener(
+    "close",
+    () => dialog.removeEventListener("cancel", cancel),
+    { once: true },
+  );
+  progress();
+  $("saveAI").onclick = () => {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(
+      new Blob([JSON.stringify({ id, frames: ai })], {
+        type: "application/json",
+      }),
+    );
+    link.download = "vollyguide-" + ai.length + ".json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  };
+  $("loadAI").onclick = () => $("aiFile").click();
+  $("aiFile").onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    e.target.value = "";
+    if (file.size > 64 * 1024 * 1024) return progress("Plik przekracza 64 MB.");
+    try {
+      const data = readFrames(JSON.parse(await file.text()), id, total);
+      if (!status.isConnected || running) return;
+      if (ai.length > data.length)
+        return progress("Obecny wynik jest dłuższy.");
+      ai = data;
+      view(true);
+      progress("Wczytano wynik.");
+    } catch {
+      progress("Sprawdź plik, kolory oraz kalibrację.");
+    }
+  };
+  run.onclick = async () => {
+    if (running) {
+      stop = true;
+      progress("Wstrzymywanie…");
+      return;
+    }
+    running = true;
+    progress("Ładowanie modelu…");
+    const source = document.createElement("video");
+    source.muted = true;
+    source.src = video.src;
+    const start = performance.now(),
+      offset = ai.length;
+    let message = "";
+    try {
+      await new Promise((resolve, reject) => {
+        source.onloadeddata = resolve;
+        source.onerror = reject;
+      });
+      const { detector } = await import("./vision");
+      const infer = detector(source, corners, teams);
+      while (ai.length < total && !stop) {
+        await seekFrame(source, ai.length / hz);
+        const detections = await infer();
+        ai.push(assign(detections, ai));
+        const seconds =
+          (((performance.now() - start) / 1000) * (total - ai.length)) /
+          (ai.length - offset);
+        progress("· Pozostało około " + clock(seconds));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+      message = stop ? "Wstrzymano. Zapisz wynik." : "Gotowe. Pobierz wynik.";
+    } catch (err) {
+      console.error(err);
+      message =
+        "Błąd odczytu filmu lub modelu. Zapisz postęp i spróbuj ponownie.";
+    } finally {
+      source.removeAttribute("src");
+      source.load();
+      running = stop = false;
+      progress(message);
+      if (ai.length) view(true);
+    }
+  };
+};

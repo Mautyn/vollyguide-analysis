@@ -9,7 +9,7 @@ npm run dev
 
 ## Wdrożenie
 
-Ustaw polecenie budowania na `npm run build` i katalog publikacji na `dist`. Serwuj pod główną ścieżką domeny przez HTTPS. Weryfikacja lokalna przez `npm run preview`.
+Ustaw polecenie budowania na `npm run build` i katalog publikacji na `dist`. Względne ścieżki pozwalają publikować zawartość dist także w podkatalogu GitHub Pages przez HTTPS. Sam kod źródłowy bez kompilacji nie wystarczy. Weryfikacja lokalna przez `npm run preview`.
 
 ## Praca z meczem
 
@@ -19,11 +19,19 @@ Ustaw polecenie budowania na `npm run build` i katalog publikacji na `dist`. Ser
 4. Dodawaj zdarzenia przez +. Przyznanie punktu jest niezależne od typu akcji. Progi setów to 25 punktów i 15 w piątym secie przy dwóch punktach przewagi. Wynik zmienia się na podstawie wpisów. Wybierz zdarzenie lub zawodnika, by obejrzeć powtórkę.
 5. Ustawienia, kalibracja i zdarzenia pozostają w localStorage według nazwy, rozmiaru i czasu modyfikacji pliku. Usunięcie danych witryny usuwa zapis. Film nie jest wysyłany. Odświeżenie przywraca demo do czasu ponownego wyboru pliku.
 
+## Analiza AI na komputerze użytkownika
+
+Po kalibracji kliknij **Analiza AI → Rozpocznij analizę**. Model [MobileNetV3 CenterNet](https://github.com/610265158/mobilenetv3_centernet) w konwersji z pakietu @vladmandic/human działa na procesorze przez TensorFlow.js i WebAssembly. Aplikacja ładuje model z tego samego hosta przy pierwszym użyciu. Nie wymaga konta, płatnego API, Pythona ani wysyłania nagrania.
+
+Program odczytuje kolejne próbki od początku pliku co 250 ms (14 400 dla godziny), niezależnie od położenia odtwarzacza. Analizuje nakładające się wycinki kadru. Łączy wykrycia osób na podstawie odległości na boisku oraz koloru stroju. Brak wykrycia pozostawia lukę. Na przetworzonym odcinku wyniki zastępują szybki podgląd RGB. Liczba znaczników nie mówi o poprawności rozpoznania osób.
+
+Pozostaw kartę otwartą i wyłącz usypianie. **Wstrzymaj → Pobierz wynik JSON** zapisuje postęp ręcznie. Po zakończeniu również pobierz plik. Zawiera pozycje, kalibrację, kolory oraz metadane pliku wraz z nazwą. Nie zawiera nagrania ani listy zdarzeń. Aby kontynuować po odświeżeniu, użyj tej samej przeglądarki i adresu, otwórz niezmieniony film i wybierz **Analiza AI → Wczytaj wynik**. Zmiana kalibracji lub kolorów usuwa wynik z pamięci. Przed zmianą zapisz postęp. Import wymaga zgodnej kalibracji i kolorów.
+
 ## Granice prototypu
 
 Panorama korzysta z osobnych homografii dla pasów 6 m i 3 m każdej połowy. Przy linii ataku wyniki są płynnie łączone. Pozycje za siatką odrzucamy w każdym rzędzie, aby ograniczyć podwójne wykrycia. To przybliżenie lokalne, bez pełnej korekcji optyki. Oryginalny podgląd wideo pozostaje bez zmian. Ruchomy kadr wymaga innej metody.
 
-Kalibracja rzutuje szacowane położenie stóp na płaszczyznę 18 × 9 m. Segmentacja RGB co 250 ms czasu odtwarzania i dopasowanie najbliższych pozycji nie gwarantują ciągłości tożsamości. Przewijanie omija klatki. Pamięć pozycji jest tymczasowa. Kolory tła, libero, zmiany stron, zasłonięcia i dystorsja mogą zafałszować wynik. Piłka i animowane przykładowe pozycje występują tylko w demo. Brak OCR, automatycznej oceny akcji, rekonstrukcji postawy i wysokości skoków.
+Kalibracja rzutuje szacowane położenie stóp na płaszczyznę 18 × 9 m. Segmentacja RGB co 250 ms czasu odtwarzania i dopasowanie najbliższych pozycji nie gwarantują ciągłości tożsamości. W szybkim podglądzie RGB przewijanie omija klatki. Pamięć pozycji jest tymczasowa. Kolory tła, libero, zmiany stron, zasłonięcia i dystorsja mogą zafałszować wynik. Piłka i animowane przykładowe pozycje występują tylko w demo. Brak OCR, automatycznej oceny akcji, rekonstrukcji postawy i wysokości skoków.
 
 ## Testy
 

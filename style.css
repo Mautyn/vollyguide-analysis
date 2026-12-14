@@ -600,3 +600,19 @@ button:disabled {
 dialog:has(#corners) {
   width: min(980px, 96%);
 }
+#batch {
+  margin-left: auto;
+}
+#batch:not([hidden]) + #settings {
+  margin-left: 0;
+}
+#aiProgress {
+  width: 100%;
+  accent-color: var(--lime);
+}
+.actions {
+  flex-wrap: wrap;
+}
+#aiStatus {
+  overflow-wrap: anywhere;
+}
