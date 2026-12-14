@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mapping } from "./track.js";
+import { mapping } from "./src/track.js";
 test("Perspective calibration maps all corners to the 18 × 9 m court", () => {
   const points = [
     [0.2, 0.2],
@@ -31,7 +31,7 @@ test("Diagonal intersection maps to center", () => {
   assert.ok(Math.hypot(...map(0.5, 0.5)) < 1e-8);
 });
 
-import { validHalf, panoramaMapping } from "./track.js";
+import { validHalf, panoramaMapping } from "./src/track.js";
 const left = [
   [0.15, 0.55],
   [0.05, 0.75],

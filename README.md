@@ -9,7 +9,9 @@ npm run dev
 
 ## Wdrożenie
 
-Ustaw polecenie budowania na `npm run build` i katalog publikacji na `dist`. Względne ścieżki pozwalają publikować zawartość dist także w podkatalogu GitHub Pages przez HTTPS. Sam kod źródłowy bez kompilacji nie wystarczy. Weryfikacja lokalna przez `npm run preview`.
+W GitHub Pages wybierz **Settings → Pages → Deploy from a branch → main**. Działa zarówno folder **/(root)**, jak i **/docs**. Oba warianty korzystają z tych samych zasobów w `docs/assets`.
+
+Edytuj źródła w `src/`. Przed wysłaniem zmian uruchom `npm run pages` i uwzględnij w commicie wygenerowany `index.html` oraz katalog `docs/`. Pliki w `docs/assets/` są generowane automatycznie. Nie umieszczaj tam własnych plików. Na innych hostingach użyj `npm run build` i publikuj `dist/`. Lokalny podgląd kompilacji uruchamia `npm run preview`.
 
 ## Praca z meczem
 

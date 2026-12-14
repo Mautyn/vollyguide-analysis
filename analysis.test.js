@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assign, readFrames } from "./analysis.js";
+import { assign, readFrames } from "./src/analysis.js";
 const person = (x, team = 0) => ({
   pos: [x, 0],
   confidence: 0.7,

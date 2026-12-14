@@ -3,8 +3,8 @@ import { setWasmPaths } from "@tensorflow/tfjs-backend-wasm";
 import wasm from "@tensorflow/tfjs-backend-wasm/dist/tfjs-backend-wasm.wasm?url";
 import simd from "@tensorflow/tfjs-backend-wasm/dist/tfjs-backend-wasm-simd.wasm?url";
 import threaded from "@tensorflow/tfjs-backend-wasm/dist/tfjs-backend-wasm-threaded-simd.wasm?url";
-import graph from "./node_modules/@vladmandic/human/models/centernet.json?url";
-import weights from "./node_modules/@vladmandic/human/models/centernet.bin?url";
+import graph from "../node_modules/@vladmandic/human/models/centernet.json?url";
+import weights from "../node_modules/@vladmandic/human/models/centernet.bin?url";
 
 let loading;
 async function init() {

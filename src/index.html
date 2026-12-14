@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>VollyGuide • Analiza meczu</title>
+  </head>
+  <body>
+    <header>
+      <div class="wrap row">
+        <strong><i data-lucide="volleyball"></i>Volly<span>Guide</span></strong>
+        <nav>
+          <button class="active" id="home">
+            <i data-lucide="panels-top-left"></i>Analiza meczu</button
+          ><button id="players"><i data-lucide="users"></i>Zawodnicy</button>
+        </nav>
+        <button id="help" aria-label="Pomoc">
+          <i data-lucide="circle-help"></i></button
+        ><button class="primary" id="upload">
+          <i data-lucide="upload"></i>Wczytaj mecz
+        </button>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="row heading">
+        <div>
+          <div class="caption" id="tag">MECZ DEMONSTRACYJNY</div>
+          <h1 id="title">Warszawa vs Kraków</h1>
+        </div>
+        <button id="batch" class="primary" hidden>Analiza AI</button>
+        <button id="settings">
+          <i data-lucide="sliders-horizontal"></i>Ustawienia
+        </button>
+      </div>
+      <div class="layout">
+        <section id="viewer">
+          <div class="row toolbar">
+            <div class="tabs">
+              <button class="selected" id="model">
+                <i data-lucide="box"></i>Model 3D</button
+              ><button id="film"><i data-lucide="video"></i>Wideo</button>
+            </div>
+            <button id="camera">
+              <i data-lucide="orbit"></i
+              ><span id="angle">Perspektywa</span></button
+            ><button id="reset" aria-label="Resetuj widok">
+              <i data-lucide="rotate-ccw"></i>
+            </button>
+          </div>
+          <div id="stage">
+            <canvas></canvas><video playsinline hidden></video>
+            <div id="score"></div>
+            <div id="note" hidden></div>
+            <div id="hint">
+              <i data-lucide="mouse"></i>Przeciągnij, aby obrócić
+            </div>
+          </div>
+          <div class="controls">
+            <div id="timeline">
+              <input
+                id="seek"
+                type="range"
+                min="0"
+                step=".01"
+                aria-label="Czas"
+              />
+              <div id="markers"></div>
+            </div>
+            <div class="row">
+              <button id="back" aria-label="Cofnij 5 sekund">
+                <i data-lucide="rotate-ccw"></i></button
+              ><button id="play" aria-label="Odtwórz"></button
+              ><button id="next" aria-label="Dalej o 5 sekund">
+                <i data-lucide="rotate-cw"></i>
+              </button>
+              <div id="time"></div>
+              <select id="speed" aria-label="Tempo">
+                <option>.25×</option>
+                <option>.5×</option>
+                <option selected>1×</option>
+                <option>1.5×</option>
+                <option>2×</option></select
+              ><button id="sound" hidden aria-label="Dźwięk"></button
+              ><button id="full" aria-label="Pełny ekran">
+                <i data-lucide="maximize"></i>
+              </button>
+            </div>
+          </div>
+        </section>
+        <section id="panel">
+          <div class="row paneltitle">
+            <h2>Zdarzenia</h2>
+            <small id="count"></small
+            ><button id="add" aria-label="Dodaj zdarzenie">
+              <i data-lucide="plus"></i>
+            </button>
+          </div>
+          <div id="filters"></div>
+          <div id="list"></div>
+        </section>
+      </div>
+    </main>
+    <dialog><form></form></dialog>
+    <input type="file" id="file" accept="video/*" hidden />
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>

@@ -1,3 +1,4 @@
+const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 (async () => {
   let browser = await chromium.launch({
@@ -6,14 +7,40 @@ const { chromium } = require("playwright");
   });
   try {
     let p = await browser.newPage({ viewport: { width: 1366, height: 840 } });
-    p.on("pageerror", console.error);
+    const errors = [];
+    p.on("pageerror", (e) => errors.push(e.message));
+    p.on("response", (r) => {
+      if (!r.ok() && r.status() >= 400) errors.push(r.url());
+    });
     p.setDefaultTimeout(4000);
-    await p.goto("http://localhost:5173", { waitUntil: "networkidle" });
+    await p.goto(process.env.APP_URL || "http://localhost:5173", {
+      waitUntil: "networkidle",
+    });
+    assert.equal(
+      await p.evaluate(() => getComputedStyle(document.body).backgroundColor),
+      "rgb(11, 14, 19)",
+    );
+    assert.equal(await p.locator("#list .event").count(), 12);
+    await p.waitForSelector("#play svg");
+    assert.ok(
+      await p.evaluate(() =>
+        document
+          .querySelector("canvas")
+          .getContext("2d")
+          .getImageData(
+            0,
+            0,
+            document.querySelector("canvas").width,
+            document.querySelector("canvas").height,
+          )
+          .data.some((x) => x > 0),
+      ),
+    );
     await p.click("#play");
     await p.waitForTimeout(500);
     await p.click("#play");
     await p.setViewportSize({ width: 375, height: 812 });
-    console.log(await p.evaluate(() => document.body.scrollWidth));
+    assert.equal(await p.evaluate(() => document.body.scrollWidth), 375);
     await p.setInputFiles("#file", process.argv[2]);
     await p.waitForSelector("video");
     await p.getByText("60:00", { exact: false }).waitFor();
@@ -49,6 +76,7 @@ const { chromium } = require("playwright");
     await p.waitForFunction(
       () => document.querySelector("video").currentTime > 0,
     );
+    assert.deepEqual(errors, []);
   } finally {
     await browser.close();
   }
