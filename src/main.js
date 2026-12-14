@@ -1,5 +1,8 @@
+import { precision, diagram } from "./precision";
+import { interpolate } from "./analysis";
 import { hz, assign, readFrames, seekFrame } from "./analysis";
-let ai = [];
+let ai = [],
+  frequency = hz;
 import { validHalf } from "./track.js";
 import "@fontsource-variable/manrope";
 import "./style.css";
@@ -233,7 +236,7 @@ function paint() {
     draw(
       canvas,
       local
-        ? ai[Math.floor(t * hz)] || frames.get(Math.floor(t * hz)) || []
+        ? interpolate(ai, t, frequency) || frames.get(Math.floor(t * hz)) || []
         : demo(t),
       teams,
       rotation,
@@ -258,10 +261,11 @@ function update() {
     $("note").innerHTML = who(e.player) + " · " + esc(e.name) + " · 0.25×";
   const rate = slow ? 0.25 : parseFloat($("speed").value);
   if (video.playbackRate !== rate) video.playbackRate = rate;
-  const index = Math.floor(t * hz);
+  const index = Math.floor(t * hz),
+    estimation = ai[Math.floor(t * frequency)];
   if (
     local &&
-    !ai[index] &&
+    !estimation &&
     detect &&
     index !== sample &&
     !video.seeking &&
@@ -271,10 +275,14 @@ function update() {
     sample = index;
   }
   if (local && model)
-    $("hint").textContent = ai[index]
-      ? "AI · " + ai[index].filter(Boolean).length + " znaczników · 4 Hz"
+    $("hint").textContent = estimation
+      ? "AI · poza z filmu " +
+        estimation.filter((p) => p?.[2]).length +
+        "/" +
+        estimation.filter(Boolean).length +
+        " · pozostałe neutralne"
       : frames.get(index)?.some(Boolean)
-        ? "Pozycje szacunkowe • 4 Hz"
+        ? "Pozycje szacunkowe · poza neutralna"
         : "Brak wykrytych koszulek w tej klatce";
   paint();
 }
@@ -621,9 +629,13 @@ function calibration() {
  <select class="field" id="layout" aria-label="Układ nagrania">
  <option value="split">Veo · panorama w dwóch rzędach</option>
  <option value="single">Pojedynczy prosty kadr</option></select>
- <strong id="guide"></strong>
- <canvas id="corners"></canvas>
+ <div id="instructions"><div id="diagram"></div><div><strong id="guide"></strong>
  <small id="step" aria-live="polite"></small>
+ <small>Celuj w środek przecięcia linii na podłodze. Dalsza linia jest po przeciwnej stronie boiska niż kamera. Linia ataku biegnie 3 m od siatki. Przy siatce wskaż linię pod nią, nie słupek.</small></div></div>
+ <div class="row zoom"><button type="button" id="minus" aria-label="Pomniejsz">−</button><button type="button" id="fit">1× · Dopasuj</button><button type="button" id="plus" aria-label="Powiększ">+</button>
+ <small>Kółko zmienia skalę. Przeciągnij, aby przesunąć obraz.</small></div>
+ <div id="viewport"><canvas id="corners" tabindex="0" aria-label="Kalibracja. Kliknij punkt, potem użyj strzałek."></canvas></div>
+ <div class="row zoom"><small id="pixel"></small><button type="button" data-move="ArrowLeft">←</button><button type="button" data-move="ArrowUp">↑</button><button type="button" data-move="ArrowDown">↓</button><button type="button" data-move="ArrowRight">→</button><small>Kliknij zaznaczony punkt, aby poprawić go strzałkami o 1 px.</small></div>
  <div class="row"><button id="undo" type="button">Cofnij punkt</button><button type="button" id="again">Od początku</button></div>
  <small>Wskaż przecięcia linii na podłodze. Margines pod obrazem pozwala oszacować punkt poza kadrem. Śledzenie kolorów jest eksperymentalne. Sprawdź numery po zasłonięciach i przewijaniu.</small>`,
     () => {
@@ -631,7 +643,7 @@ function calibration() {
       if (split() && !first) {
         first = points;
         points = [];
-        refresh();
+        tools.reset();
         return false;
       }
       corners = split() ? { halves: [first, points] } : points;
@@ -648,6 +660,12 @@ function calibration() {
     ctx = el.getContext("2d");
   const split = () => $("layout").value === "split";
   const count = () => (split() ? 6 : 4);
+  const tools = precision(
+    el,
+    () => points,
+    () => [video.videoWidth, video.videoHeight / (split() ? 2 : 1), count()],
+    refresh,
+  );
   function valid() {
     if (split()) return validHalf(points, first ? 1 : 0);
     return (
@@ -679,6 +697,9 @@ function calibration() {
     );
     ctx.filter = "none";
     const n = points.length;
+    const active = tools.update();
+    $("diagram").innerHTML = diagram(split(), !!first, n);
+    const unit = Math.max(0.4, width / el.getBoundingClientRect().width);
     $("guide").textContent = split()
       ? first
         ? "2/2 · Prawa połowa (dolny obraz)"
@@ -706,7 +727,7 @@ function calibration() {
     submit.disabled = !valid();
     $("undo").disabled = !n;
     ctx.strokeStyle = "#bcfa65";
-    ctx.lineWidth = width * 0.003;
+    ctx.lineWidth = 1.5 * unit;
     const edges = split()
       ? [
           [0, 1],
@@ -731,34 +752,41 @@ function calibration() {
         ctx.stroke();
       }
     points.forEach(([x, y], i) => {
+      ctx.save();
+      ctx.translate(x * width, y * height);
+      ctx.scale(unit, unit);
+      ctx.strokeStyle = i === active ? "#bcfa65" : "white";
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.arc(x * width, y * height, width * 0.012, 0, Math.PI * 2);
-      ctx.fillStyle = "#bcfa65";
-      ctx.fill();
-      ctx.fillStyle = "black";
-      ctx.font = "bold " + width * 0.018 + "px sans-serif";
+      ctx.arc(0, 0, 7, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-11, 0);
+      ctx.lineTo(11, 0);
+      ctx.moveTo(0, -11);
+      ctx.lineTo(0, 11);
+      ctx.stroke();
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.fillRect(-8, -28, 16, 15);
+      ctx.font = "bold 12px Arial";
       ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(i + 1, x * width, y * height);
+      ctx.fillStyle = "#061320";
+      ctx.fillText(i + 1, 0, -16);
+      ctx.restore();
     });
   }
   if (Array.isArray(corners)) $("layout").value = "single";
   $("layout").onchange = $("again").onclick = () => {
     points = [];
     first = null;
-    refresh();
+    tools.reset();
   };
   $("undo").onclick = () => {
     points.pop();
     refresh();
   };
-  el.onclick = (e) => {
-    if (points.length >= count()) return;
-    const [x, y] = coords(e);
-    points.push([x, (y * el.height * (split() ? 2 : 1)) / video.videoHeight]);
-    refresh();
-  };
   refresh();
+  tools.reset();
 }
 $("model").onclick = () => {
   if (local && !detect) settings(true);
@@ -787,6 +815,7 @@ $("file").onchange = () => {
     local = true;
     detect = null;
     ai = [];
+    frequency = hz;
     frames.clear();
     sample = -1;
     filter = 0;
@@ -828,12 +857,14 @@ $("batch").onclick = () => {
     );
     return;
   }
-  const id = JSON.stringify([1, key, corners, teams.map((a) => a.color), hz]);
-  const total = Math.ceil(duration * hz);
+  const resultId = (rate) =>
+    JSON.stringify([1, key, corners, teams.map((a) => a.color), rate]);
+  let total = Math.ceil(duration * frequency);
   modal(
     "Analiza całego meczu",
     `
- <p>CenterNet wyszukuje osoby na tym urządzeniu 4 razy na sekundę filmu. Numery to szacowane przypisania. Pozostaw kartę otwartą i wyłącz usypianie komputera.</p>
+ <p>CenterNet wykrywa osoby, a MoveNet szacuje położenie stawów. Głębia jest przybliżona. Przy braku odczytu wyświetlamy neutralną sylwetkę. Numery to szacowane przypisania. Pozostaw kartę otwartą i wyłącz usypianie komputera.</p>
+ <label>Próbki na sekundę<select class="field" id="frequency"><option value="4">4 · szybki przegląd</option><option value="12">12 · dokładniejszy ruch</option><option value="25">25 · szybkie akcje, długi czas analizy</option></select></label>
  <progress id="aiProgress"></progress><small id="aiStatus" role="status"></small>
  <button type="button" class="primary" id="runAI"></button>
  <div class="row actions"><button type="button" id="saveAI">Pobierz wynik JSON</button>
@@ -847,6 +878,8 @@ $("batch").onclick = () => {
     run = $("runAI"),
     bar = $("aiProgress");
   const progress = (message = "") => {
+    $("frequency").disabled = running || ai.length > 0;
+    $("frequency").value = String(frequency);
     bar.max = total;
     bar.value = ai.length;
     status.textContent =
@@ -878,13 +911,21 @@ $("batch").onclick = () => {
     () => dialog.removeEventListener("cancel", cancel),
     { once: true },
   );
+  $("frequency").onchange = () => {
+    frequency = Number($("frequency").value);
+    total = Math.ceil(duration * frequency);
+    progress();
+  };
   progress();
   $("saveAI").onclick = () => {
     const link = document.createElement("a");
     link.href = URL.createObjectURL(
-      new Blob([JSON.stringify({ id, frames: ai })], {
-        type: "application/json",
-      }),
+      new Blob(
+        [JSON.stringify({ id: resultId(frequency), frequency, frames: ai })],
+        {
+          type: "application/json",
+        },
+      ),
     );
     link.download = "vollyguide-" + ai.length + ".json";
     link.click();
@@ -895,12 +936,22 @@ $("batch").onclick = () => {
     const file = e.target.files[0];
     if (!file) return;
     e.target.value = "";
-    if (file.size > 64 * 1024 * 1024) return progress("Plik przekracza 64 MB.");
+    if (file.size > 192 * 1024 * 1024)
+      return progress("Plik przekracza 192 MB.");
     try {
-      const data = readFrames(JSON.parse(await file.text()), id, total);
+      const parsed = JSON.parse(await file.text()),
+        rate = parsed.frequency ?? hz;
+      if (![4, 12, 25].includes(rate)) throw Error();
+      const data = readFrames(
+        parsed,
+        resultId(rate),
+        Math.ceil(duration * rate),
+      );
       if (!status.isConnected || running) return;
       if (ai.length > data.length)
         return progress("Obecny wynik jest dłuższy.");
+      frequency = rate;
+      total = Math.ceil(duration * rate);
       ai = data;
       view(true);
       progress("Wczytano wynik.");
@@ -930,7 +981,7 @@ $("batch").onclick = () => {
       const { detector } = await import("./vision");
       const infer = detector(source, corners, teams);
       while (ai.length < total && !stop) {
-        await seekFrame(source, ai.length / hz);
+        await seekFrame(source, ai.length / frequency);
         const detections = await infer();
         ai.push(assign(detections, ai));
         const seconds =

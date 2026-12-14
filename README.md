@@ -21,11 +21,23 @@ Edytuj źródła w `src/`. Przed wysłaniem zmian uruchom `npm run pages` i uwzg
 4. Dodawaj zdarzenia przez +. Przyznanie punktu jest niezależne od typu akcji. Progi setów to 25 punktów i 15 w piątym secie przy dwóch punktach przewagi. Wynik zmienia się na podstawie wpisów. Wybierz zdarzenie lub zawodnika, by obejrzeć powtórkę.
 5. Ustawienia, kalibracja i zdarzenia pozostają w localStorage według nazwy, rozmiaru i czasu modyfikacji pliku. Usunięcie danych witryny usuwa zapis. Film nie jest wysyłany. Odświeżenie przywraca demo do czasu ponownego wyboru pliku.
 
+## Kalibracja krok po kroku
+
+Patrz od strony kamery. W panoramie zacznij od górnego obrazu. Każda para punktów leży na jednej poprzecznej linii. Najpierw kliknij jej przecięcie z dalszą linią boczną (po drugiej stronie boiska od kamery), potem z bliższą. Wybierz na parkiecie linie do siatkówki w tym samym kolorze.
+
+| Punkty | Linia |
+| --- | --- |
+| 1 i 2 | Koniec boiska przy zagrywce |
+| 3 i 4 | Linia ataku, 3 m od siatki |
+| 5 i 6 | Linia środkowa na podłodze pod siatką |
+
+Na dolnym obrazie powtórz od przeciwnego końca w stronę siatki. Przy pojedynczym kadrze wskaż tylko cztery zewnętrzne rogi zgodnie z ruchem wskazówek zegara od lewego górnego. Powiększ kółkiem lub przyciskiem + do 32×. Przeciągnij kadr, kliknij punkt i popraw strzałkami o jeden piksel klatki źródłowej. Szary margines służy wyłącznie do oszacowania punktów poza kadrem.
+
 ## Analiza AI na komputerze użytkownika
 
-Po kalibracji kliknij **Analiza AI → Rozpocznij analizę**. Model [MobileNetV3 CenterNet](https://github.com/610265158/mobilenetv3_centernet) w konwersji z pakietu @vladmandic/human działa na procesorze przez TensorFlow.js i WebAssembly. Aplikacja ładuje model z tego samego hosta przy pierwszym użyciu. Nie wymaga konta, płatnego API, Pythona ani wysyłania nagrania.
+Po kalibracji kliknij **Analiza AI → Rozpocznij analizę**. Modele MoveNet Lightning i [MobileNetV3 CenterNet](https://github.com/610265158/mobilenetv3_centernet) w konwersji z pakietu @vladmandic/human działają na procesorze przez TensorFlow.js i WebAssembly. Aplikacja ładuje model z tego samego hosta przy pierwszym użyciu. Nie wymaga konta, płatnego API, Pythona ani wysyłania nagrania.
 
-Program odczytuje kolejne próbki od początku pliku co 250 ms (14 400 dla godziny), niezależnie od położenia odtwarzacza. Analizuje nakładające się wycinki kadru. Łączy wykrycia osób na podstawie odległości na boisku oraz koloru stroju. Brak wykrycia pozostawia lukę. Na przetworzonym odcinku wyniki zastępują szybki podgląd RGB. Liczba znaczników nie mówi o poprawności rozpoznania osób.
+Program odczytuje kolejne próbki od początku pliku z wybraną częstotliwością 4, 12 lub 25 Hz (14 400, 43 200 lub 90 000 próbek dla godziny), niezależnie od położenia odtwarzacza. Analizuje nakładające się wycinki kadru. Łączy wykrycia osób na podstawie odległości na boisku oraz koloru stroju. Brak wykrycia pozostawia lukę. Na przetworzonym odcinku wyniki zastępują szybki podgląd RGB. Liczba znaczników nie mówi o poprawności rozpoznania osób.
 
 Pozostaw kartę otwartą i wyłącz usypianie. **Wstrzymaj → Pobierz wynik JSON** zapisuje postęp ręcznie. Po zakończeniu również pobierz plik. Zawiera pozycje, kalibrację, kolory oraz metadane pliku wraz z nazwą. Nie zawiera nagrania ani listy zdarzeń. Aby kontynuować po odświeżeniu, użyj tej samej przeglądarki i adresu, otwórz niezmieniony film i wybierz **Analiza AI → Wczytaj wynik**. Zmiana kalibracji lub kolorów usuwa wynik z pamięci. Przed zmianą zapisz postęp. Import wymaga zgodnej kalibracji i kolorów.
 
@@ -33,7 +45,7 @@ Pozostaw kartę otwartą i wyłącz usypianie. **Wstrzymaj → Pobierz wynik JSO
 
 Panorama korzysta z osobnych homografii dla pasów 6 m i 3 m każdej połowy. Przy linii ataku wyniki są płynnie łączone. Pozycje za siatką odrzucamy w każdym rzędzie, aby ograniczyć podwójne wykrycia. To przybliżenie lokalne, bez pełnej korekcji optyki. Oryginalny podgląd wideo pozostaje bez zmian. Ruchomy kadr wymaga innej metody.
 
-Kalibracja rzutuje szacowane położenie stóp na płaszczyznę 18 × 9 m. Segmentacja RGB co 250 ms czasu odtwarzania i dopasowanie najbliższych pozycji nie gwarantują ciągłości tożsamości. W szybkim podglądzie RGB przewijanie omija klatki. Pamięć pozycji jest tymczasowa. Kolory tła, libero, zmiany stron, zasłonięcia i dystorsja mogą zafałszować wynik. Piłka i animowane przykładowe pozycje występują tylko w demo. Brak OCR, automatycznej oceny akcji, rekonstrukcji postawy i wysokości skoków.
+Kalibracja rzutuje szacowane położenie stóp na płaszczyznę 18 × 9 m. Segmentacja RGB co 250 ms czasu odtwarzania i dopasowanie najbliższych pozycji nie gwarantują ciągłości tożsamości. W szybkim podglądzie RGB przewijanie omija klatki. Pamięć pozycji jest tymczasowa. Kolory tła, libero, zmiany stron, zasłonięcia i dystorsja mogą zafałszować wynik. Piłka i animowane przykładowe pozycje występują tylko w demo. Wynik MoveNet zawiera punkty 2D głowy i stawów. Modele Three.js pokazują przybliżony ruch kończyn z interpolacją. Głębia wynika z założonych długości kończyn. Stopy są kotwiczone przy podłożu. Nie da się na tej podstawie potwierdzić wysokości skoku, techniki odbicia ani kontaktu z piłką. Bez odczytu pozy zawodnik przyjmuje postawę gotowości. Bez WebGL2 dostępny jest uproszczony rysunek. Starsze wyniki bez stawów wymagają ponownej analizy od początku, aby pokazać ruch kończyn. Brak OCR i automatycznej oceny akcji.
 
 ## Testy
 

@@ -54,6 +54,19 @@ const { chromium } = require("playwright");
     await p.click("dialog .primary");
     await p.waitForSelector("#corners");
     await p.selectOption("#layout", "single");
+    await p.click("#plus");
+    await p.locator("#viewport").click({ position: { x: 80, y: 60 } });
+    const pixel = async () =>
+      (await p.innerText("#pixel"))
+        .match(/(\d+), (\d+) px/)
+        .slice(1)
+        .map(Number);
+    const [px, py] = await pixel();
+    await p.keyboard.press("ArrowRight");
+    assert.deepEqual(await pixel(), [px + 1, py]);
+    await p.click("#fit");
+    assert.deepEqual(await pixel(), [px + 1, py]);
+    await p.click("#undo");
     for (let [x, y] of [
       [0.05, 0.05],
       [0.95, 0.05],

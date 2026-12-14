@@ -29,6 +29,7 @@ export function assign(boxes, history) {
     if (result[i] || used.has(box)) continue;
     used.add(box);
     result[i] = box.pos.map((x) => Math.round(x * 100) / 100);
+    if (box.pose) result[i].push(box.pose);
   }
   return result;
 }
@@ -36,8 +37,12 @@ export function readFrames(data, id, count) {
   const validPoint = (p) =>
     p === null ||
     (Array.isArray(p) &&
-      p.length === 2 &&
-      p.every((x) => Number.isFinite(x) && Math.abs(x) <= 11));
+      (p.length === 2 ||
+        (p.length === 3 &&
+          Array.isArray(p[2]) &&
+          p[2].length === 26 &&
+          p[2].every((n) => Number.isInteger(n) && n >= 0 && n <= 255))) &&
+      p.slice(0, 2).every((x) => Number.isFinite(x) && Math.abs(x) <= 11));
   if (
     data?.id !== id ||
     !Array.isArray(data.frames) ||
@@ -68,5 +73,22 @@ export async function seekFrame(v, seconds) {
     };
     v.onerror = fail;
     v.currentTime = seconds;
+  });
+}
+
+export function interpolate(frames, time, rate = hz) {
+  const k = Math.floor(time * rate),
+    a = frames[k],
+    b = frames[k + 1],
+    f = time * rate - k;
+  if (!a || !b) return a;
+  return a.map((p, i) => {
+    const q = b[i];
+    if (!p || !q || Math.hypot(p[0] - q[0], p[1] - q[1]) > 2) return p;
+    const pos = [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f];
+    if (p[2] && q[2])
+      pos.push(p[2].map((n, j) => (n && q[2][j] ? n + (q[2][j] - n) * f : n)));
+    else if (p[2]) pos.push(p[2]);
+    return pos;
   });
 }

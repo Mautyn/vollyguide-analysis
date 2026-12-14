@@ -89,6 +89,7 @@ export function detector(video, corners, teams) {
         .map((x) => parseInt(x, 16)),
     ),
   );
+  const pose = poseReader(video, H);
   const regions = rows.map((points) => tiles(points, W / H));
   return async () => {
     const boxes = [];
@@ -127,7 +128,17 @@ export function detector(video, corners, teams) {
           const costs = colors.map((ref) =>
             Math.hypot(...ref.map((v, i) => v - color[i])),
           );
-          boxes.push({ pos, confidence, costs });
+          boxes.push({
+            pos,
+            confidence,
+            costs,
+            crop: [
+              W * (x + (w * mid) / 512),
+              H * (side + y + (h * (u + b)) / 1024),
+              (1.4 * Math.max((r - l) * W * w, (b - u) * H * h)) / 512,
+              side,
+            ],
+          });
         }
       }
     }
@@ -141,6 +152,54 @@ export function detector(video, corners, teams) {
       )
         unique.push(box);
     }
+    for (const box of unique.slice(0, 16)) box.pose = await pose(box.crop);
     return unique;
+  };
+}
+
+import poseGraph from "../node_modules/@vladmandic/human/models/movenet-lightning.json?url";
+import poseWeights from "../node_modules/@vladmandic/human/models/movenet-lightning.bin?url";
+let poseModel;
+// Square crop in source pixels; never include people from the other panorama row.
+function poseReader(video, rowHeight) {
+  const tile = document.createElement("canvas");
+  tile.width = tile.height = 192;
+  const c = tile.getContext("2d", { willReadFrequently: true });
+  return async ([x, y, size, row]) => {
+    const net = await (poseModel ??= tf.loadGraphModel(poseGraph, {
+      weightUrlConverter: async () => poseWeights,
+    }));
+    c.fillStyle = "#111";
+    c.fillRect(0, 0, 192, 192);
+    c.filter = "brightness(165%)";
+    const top = Math.max(row * rowHeight, y - size / 2),
+      bottom = Math.min((row + 1) * rowHeight, y + size / 2);
+    if (bottom <= top) return null;
+    c.drawImage(
+      video,
+      x - size / 2,
+      top,
+      size,
+      bottom - top,
+      0,
+      192 * ((top - y) / size + 0.5),
+      192,
+      (192 * (bottom - top)) / size,
+    );
+    const output = tf.tidy(() =>
+      net.execute(tf.browser.fromPixels(tile).expandDims(), "Identity"),
+    );
+    try {
+      const raw = (await output.array())[0][0];
+      // Keep the nose and twelve major joints in crop coordinates. Zero means missing.
+      const joints = [raw[0], ...raw.slice(5)].flatMap(([v, u, score]) =>
+        score >= 0.24 && u > 0 && u <= 1 && v > 0 && v <= 1
+          ? [Math.ceil(u * 255), Math.ceil(v * 255)]
+          : [0, 0],
+      );
+      return joints[2] && joints[4] && joints[14] && joints[16] ? joints : null;
+    } finally {
+      output.dispose();
+    }
   };
 }

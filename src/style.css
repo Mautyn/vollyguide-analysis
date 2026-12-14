@@ -616,3 +616,91 @@ dialog:has(#corners) {
 #aiStatus {
   overflow-wrap: anywhere;
 }
+#viewport {
+  overflow: auto;
+  scrollbar-width: none;
+  position: relative;
+  max-height: 52vh;
+  background: #080e17;
+  border-radius: 8px;
+  overscroll-behavior: contain;
+}
+#viewport canvas {
+  display: block;
+  touch-action: none;
+  image-rendering: pixelated;
+  outline-offset: -3px;
+}
+#instructions {
+  display: grid;
+  grid-template-columns: minmax(210px, 32%) 1fr;
+  gap: 15px;
+  align-items: center;
+}
+#diagram svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+#diagram text {
+  fill: white;
+  text-anchor: middle;
+  font-size: 11px;
+  font-weight: 650;
+}
+#step {
+  display: block;
+  margin: 6px 0;
+}
+#pixel {
+  font-variant-numeric: tabular-nums;
+  min-width: 145px;
+}
+.zoom {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.zoom button {
+  background: #283343;
+  padding: 6px 12px;
+  color: #fff;
+}
+.zoom small:last-child {
+  margin-left: auto;
+}
+dialog:has(#corners) form {
+  gap: 9px;
+}
+@media (max-width: 680px) {
+  #instructions {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  #diagram {
+    max-width: 230px;
+    margin: auto;
+    width: 100%;
+  }
+  .zoom small:last-child {
+    width: 100%;
+  }
+  .zoom button {
+    padding: 7px 10px;
+  }
+  #pixel {
+    min-width: 0;
+  }
+  dialog:has(#corners) {
+    padding: 12px;
+  }
+}
+#viewport {
+  justify-self: center;
+  min-height: 0;
+  min-width: 0;
+}
+#hint {
+  max-width: 95%;
+  white-space: normal;
+  text-align: center;
+}

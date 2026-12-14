@@ -26,3 +26,36 @@ test("Reject incompatible or malformed saved tracks", () => {
   data.frames[0][1] = [Infinity, 10];
   assert.throws(() => readFrames(data, "video", 1));
 });
+
+import { interpolate } from "./src/analysis.js";
+import { skeleton } from "./src/players.js";
+
+test("Pose data follows its assigned player through JSON and interpolation", () => {
+  const pose = [
+    90, 61, 131, 74, 105, 77, 142, 104, 116, 104, 139, 135, 118, 124, 143, 126,
+    121, 127, 163, 163, 111, 157, 180, 197, 117, 202,
+  ];
+  const a = assign([{ ...person(-3), pose }], []);
+  const raised = pose.slice();
+  raised[11] = 48;
+  const b = assign([{ ...person(-2.8), pose: raised }], [a]);
+  const frames = readFrames(
+    JSON.parse(JSON.stringify({ id: "m", frames: [a, b] })),
+    "m",
+    2,
+  );
+  const mid = interpolate(frames, 1 / 50, 25)[0];
+  assert.equal(mid[0], -2.9);
+  assert.equal(mid[2][11], 91.5);
+  assert.ok(
+    skeleton(-3, 0, null, raised)[5].y > skeleton(-3, 0, null, pose)[5].y,
+  );
+  assert.equal(interpolate([a, assign([], [])], 0.1)[0], a[0]);
+  assert.throws(() =>
+    readFrames(
+      { id: "m", frames: [assign([{ ...person(-3), pose: [1] }], [])] },
+      "m",
+      1,
+    ),
+  );
+});

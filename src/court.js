@@ -1,3 +1,4 @@
+import { renderTeam } from "./players.js";
 export const base = [
   [-7, -2.8],
   [-6.3, 0.3],
@@ -31,8 +32,13 @@ export function draw(canvas, positions, teams, rotation, top, t) {
   function project(x, z, y = 0) {
     let a = x * Math.cos(rotation) - z * Math.sin(rotation),
       b = z * Math.cos(rotation) + x * Math.sin(rotation);
-    const k = scale / (1 - b * (top ? 0 : 0.026));
-    return [w / 2 + k * a, h * 0.52 + k * (top ? b : b * 0.64 - y * 0.77), k];
+    const k =
+      scale / (1 - (top ? y : b * Math.sqrt(1 - 0.64 ** 2) + y * 0.64) / 38);
+    return [
+      w / 2 + k * a,
+      h * 0.52 + k * (top ? b : b * 0.64 - y * Math.sqrt(1 - 0.64 ** 2)),
+      k,
+    ];
   }
   function line(a, b, color, width = 1) {
     c.beginPath();
@@ -97,32 +103,7 @@ export function draw(canvas, positions, teams, rotation, top, t) {
         );
   }
   net();
-  positions.forEach((pos, i) => {
-    if (!pos) return;
-    const [x, y, k] = project(...pos),
-      r = k * 0.48,
-      team = teams[Math.floor(i / 6)];
-    c.fillStyle = "#19213266";
-    c.beginPath();
-    c.ellipse(x, y, r * 1.22, r * 0.54, 0, 0, 7);
-    c.fill();
-    const cy = y - r * (top ? 0 : 1.04);
-    c.beginPath();
-    c.arc(x, cy, r, 0, 7);
-    c.fillStyle = team.color;
-    c.fill();
-    c.strokeStyle = "white";
-    c.lineWidth = Math.max(1, r * 0.1);
-    c.stroke();
-    c.textAlign = "center";
-    c.textBaseline = "middle";
-    c.font = "bold " + Math.max(9, r * 0.92) + "px Arial";
-    c.shadowColor = "#000";
-    c.shadowBlur = 3;
-    c.fillStyle = "#fff";
-    c.fillText(team.nums[i % 6], x, cy + 1);
-    c.shadowBlur = 0;
-  });
+  renderTeam(c, positions, teams, t, rotation, top, scale, w, h, project);
   if (t != null) {
     const ball = (u) =>
       project(6 * Math.sin(u), 2 * Math.cos(u), 1 + 3 * Math.cos(u) ** 2);
