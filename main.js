@@ -1,0 +1,808 @@
+import { validHalf } from "./track.js";
+import "@fontsource-variable/manrope";
+import "./style.css";
+import {
+  createIcons,
+  Volleyball,
+  PanelsTopLeft,
+  Users,
+  CircleHelp,
+  Upload,
+  SlidersHorizontal,
+  Box,
+  Video,
+  Orbit,
+  RotateCcw,
+  Mouse,
+  RotateCw,
+  Maximize,
+  Plus,
+  Play,
+  Pause,
+  Volume2,
+  VolumeX,
+  ArrowUpRight,
+  TriangleAlert,
+  Check,
+  Flag,
+  X,
+  Target,
+  Zap,
+  Shield,
+} from "lucide";
+import { draw, demo } from "./court";
+import { tracker } from "./track";
+const icons = () =>
+  createIcons({
+    icons: {
+      Volleyball,
+      PanelsTopLeft,
+      Users,
+      CircleHelp,
+      Upload,
+      SlidersHorizontal,
+      Box,
+      Video,
+      Orbit,
+      RotateCcw,
+      Mouse,
+      RotateCw,
+      Maximize,
+      Plus,
+      Play,
+      Pause,
+      Volume2,
+      VolumeX,
+      ArrowUpRight,
+      TriangleAlert,
+      Check,
+      Flag,
+      X,
+      Target,
+      Zap,
+      Shield,
+    },
+  });
+const $ = (id) => document.getElementById(id),
+  one = (s) => document.querySelector(s),
+  video = one("video"),
+  canvas = one("canvas"),
+  dialog = one("dialog"),
+  form = one("form");
+const icon = (name) => '<i data-lucide="' + name + '"></i>';
+const esc = (v) =>
+  String(v)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll('"', "&quot;");
+const clock = (t) =>
+  [Math.floor(t / 60), Math.floor(t % 60)]
+    .map((n) => String(n).padStart(2, "0"))
+    .join(":");
+const defaults = () => [
+  { name: "Warszawa", color: "#326aff", nums: [8, 3, 14, 7, 10, 5] },
+  { name: "Kraków", color: "#f24861", nums: [4, 11, 6, 9, 2, 12] },
+];
+let teams = defaults(),
+  t = 742,
+  duration = 3120,
+  playing = false,
+  local = false,
+  model = true,
+  rotation = 0,
+  top = false,
+  filter = 0,
+  current = null,
+  key = "",
+  corners,
+  detect,
+  frames = new Map(),
+  sample = -1;
+const kinds = ["Wszystkie", "Punkty", "Błędy", "Plusy"],
+  colors = ["", "#b9f864", "#ff727c", "#55c7fa"];
+let events = [
+  "As serwisowy",
+  "Błąd przyjęcia",
+  "Skuteczny atak",
+  "Punktowy blok",
+  "Błąd zagrywki",
+  "Dobra obrona",
+  "Atak po skosie",
+  "Błąd ustawienia",
+  "Udane przyjęcie",
+  "As serwisowy",
+  "Punktowy blok",
+  "Błąd ataku",
+].map((name, i) => ({
+  name,
+  time: [88, 248, 492, 740, 829, 988, 1210, 1438, 1722, 1950, 2412, 2849][i],
+  kind: [1, 2, 3][i % 3],
+  player: [0, 8, 2, 4, 10, 5, 7, 1, 6, 11, 3, 9][i],
+  point: [0, 0, 0, 0, 0, -1, 1, 1, -1, 1, 0, 0][i],
+}));
+function who(i) {
+  const a = teams[Math.floor(i / 6)];
+  return esc(a.name) + " • #" + a.nums[i % 6];
+}
+function save() {
+  if (local)
+    try {
+      localStorage.setItem(key, JSON.stringify({ events, teams, corners }));
+    } catch {
+      $("tag").textContent = "Brak miejsca na zapis";
+    }
+}
+function score() {
+  let a = local ? [0, 0] : [14, 15],
+    set = local ? 1 : 2;
+  for (let e of events)
+    if (e.time <= t && e.point >= 0) {
+      if (
+        Math.max(...a) >= (set === 5 ? 15 : 25) &&
+        Math.abs(a[0] - a[1]) >= 2
+      ) {
+        a = [0, 0];
+        set++;
+      }
+      a[e.point]++;
+    }
+  const label = (i) =>
+    '<span><em style="--team:' +
+    teams[i].color +
+    '"></em>' +
+    esc(teams[i].name) +
+    "</span>";
+  $("score").innerHTML =
+    label(0) +
+    "<b>" +
+    a[0] +
+    "</b><small>SET " +
+    set +
+    "</small><b>" +
+    a[1] +
+    "</b>" +
+    label(1);
+}
+function render() {
+  events.sort((a, b) => a.time - b.time);
+  $("title").textContent = teams.map((a) => a.name).join(" vs ");
+  $("seek").max = duration;
+  $("filters").innerHTML = kinds
+    .map(
+      (k, i) =>
+        '<button class="' +
+        (filter === i ? "active" : "") +
+        '">' +
+        k +
+        "</button>",
+    )
+    .join("");
+  Array.from($("filters").children).forEach(
+    (el, i) =>
+      (el.onclick = () => {
+        filter = i;
+        render();
+      }),
+  );
+  $("list").replaceChildren();
+  $("markers").replaceChildren();
+  let n = 0;
+  events.forEach((e, i) => {
+    if (filter && filter !== e.kind) return;
+    n++;
+    const btn = document.createElement("button"),
+      marker = document.createElement("button");
+    btn.className = "event";
+    btn.id = "e" + i;
+    btn.innerHTML =
+      '<div class="badge" style="--color:' +
+      colors[e.kind] +
+      '">' +
+      icon(["", "target", "triangle-alert", "check"][e.kind]) +
+      "</div><span>" +
+      esc(e.name) +
+      "<small>" +
+      who(e.player) +
+      "</small></span><time>" +
+      clock(e.time) +
+      "</time>";
+    marker.style =
+      "left:" + (100 * e.time) / duration + "%;--color:" + colors[e.kind];
+    marker.title = clock(e.time) + " " + e.name;
+    btn.onclick = marker.onclick = () => {
+      pause();
+      jump(e.time);
+      edit(e);
+    };
+    $("list").append(btn);
+    $("markers").append(marker);
+  });
+  $("count").textContent = n;
+  if (!n)
+    $("list").innerHTML =
+      "<p>Brak zdarzeń. Użyj +, aby oznaczyć akcję w bieżącym momencie.</p>";
+  current = null;
+  score();
+  icons();
+  update();
+}
+function paint() {
+  if (model)
+    draw(
+      canvas,
+      local ? frames.get(Math.floor(t * 4)) || [] : demo(t),
+      teams,
+      rotation,
+      top,
+      local ? null : t,
+    );
+}
+function update() {
+  $("time").innerHTML = clock(t) + " <span> / " + clock(duration) + "</span>";
+  $("seek").value = t;
+  $("seek").style.setProperty("--progress", (t / duration) * 100 + "%");
+  const e = events.findLast((e) => e.time <= t);
+  if (current !== e) {
+    $("e" + events.indexOf(current))?.classList.remove("current");
+    current = e;
+    $("e" + events.indexOf(e))?.classList.add("current");
+    score();
+  }
+  const slow = e?.kind === 2 && t - e.time < 3;
+  $("note").hidden = !slow;
+  if (slow)
+    $("note").innerHTML = who(e.player) + " · " + esc(e.name) + " · 0.25×";
+  const rate = slow ? 0.25 : parseFloat($("speed").value);
+  if (video.playbackRate !== rate) video.playbackRate = rate;
+  const index = Math.floor(t * 4);
+  if (
+    local &&
+    detect &&
+    index !== sample &&
+    !video.seeking &&
+    video.readyState >= 2
+  ) {
+    if (!frames.has(index)) frames.set(index, detect(frames.get(index - 1)));
+    sample = index;
+  }
+  if (local && model)
+    $("hint").textContent = frames.get(index)?.some(Boolean)
+      ? "Pozycje szacunkowe • 4 Hz"
+      : "Brak wykrytych koszulek w tej klatce";
+  paint();
+}
+let last = 0;
+function loop(now) {
+  if (!playing) return;
+  t = local
+    ? video.currentTime
+    : Math.min(duration, t + ((now - last) * video.playbackRate) / 1000);
+  last = now;
+  update();
+  if (t >= duration || video.ended) pause();
+  else raf = requestAnimationFrame(loop);
+}
+let raf;
+function pause() {
+  playing = false;
+  video.pause();
+  cancelAnimationFrame(raf);
+  $("play").innerHTML = icon("play");
+  $("play").ariaLabel = "Odtwórz";
+  icons();
+}
+function play() {
+  if (playing) return pause();
+  if (t >= duration) jump(0);
+  playing = true;
+  last = performance.now();
+  if (local) video.play().catch(() => pause());
+  $("play").innerHTML = icon("pause");
+  $("play").ariaLabel = "Pauza";
+  icons();
+  raf = requestAnimationFrame(loop);
+}
+function jump(value) {
+  t = Math.max(0, Math.min(duration, value));
+  if (local) video.currentTime = t;
+  update();
+}
+$("play").onclick = play;
+$("back").onclick = () => jump(t - 5);
+$("next").onclick = () => jump(t + 5);
+$("seek").oninput = (e) => jump(+e.target.value);
+$("speed").onchange = update;
+video.onseeked = update;
+video.onloadeddata = () => {
+  $("model").disabled = $("settings").disabled = false;
+  if (corners) detect = tracker(video, corners, teams);
+  update();
+};
+$("full").onclick = () =>
+  document.fullscreenElement
+    ? document.exitFullscreen()
+    : $("viewer").requestFullscreen();
+$("sound").onclick = () => {
+  video.muted = !video.muted;
+  $("sound").innerHTML = icon(video.muted ? "volume-x" : "volume-2");
+  icons();
+};
+function view(value) {
+  model = value;
+  canvas.hidden = !model;
+  video.hidden = model;
+  $("hint").hidden = !model;
+  $("camera").hidden = $("reset").hidden = !model;
+  $("model").classList.toggle("selected", model);
+  $("film").classList.toggle("selected", !model);
+  update();
+}
+$("camera").onclick = () => {
+  top = !top;
+  rotation = 0;
+  $("angle").textContent = top ? "Z góry" : "Perspektywa";
+  paint();
+};
+$("reset").onclick = () => {
+  top = true;
+  $("camera").click();
+};
+canvas.onpointerdown = (e) => canvas.setPointerCapture(e.pointerId);
+canvas.onpointermove = (e) => {
+  if (canvas.hasPointerCapture(e.pointerId)) {
+    rotation += e.movementX * 0.008;
+    paint();
+  }
+};
+new ResizeObserver(paint).observe($("stage"));
+function modal(title, content, submit, button = "Zapisz") {
+  pause();
+  form.innerHTML =
+    '<div class="row"><h2>' +
+    title +
+    '</h2><button type="button" id="close" aria-label="Zamknij">' +
+    icon("x") +
+    "</button></div>" +
+    content +
+    (submit ? '<button class="primary">' + button + "</button>" : "");
+  $("close").onclick = () => dialog.close();
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    if (submit && submit() !== false) dialog.close();
+  };
+  icons();
+  dialog.showModal();
+}
+const options = (items, selected) =>
+  items
+    .map(
+      (name, i) =>
+        '<option value="' +
+        i +
+        '" ' +
+        (selected === i ? "selected" : "") +
+        ">" +
+        name +
+        "</option>",
+    )
+    .join("");
+function edit(e) {
+  modal(
+    (e ? "Akcja" : "Dodaj zdarzenie") + " · " + clock(t),
+    '<label>Opis<input class="field" id="desc" required maxlength="100" value="' +
+      esc(e?.name || "") +
+      '"></label><label>Rodzaj<select class="field" id="kind">' +
+      options(kinds.slice(1), (e?.kind || 1) - 1) +
+      '</select></label><label>Zawodnik<select class="field" id="person">' +
+      options(
+        Array.from({ length: 12 }, (_, i) => who(i)),
+        e?.player,
+      ) +
+      '</select></label><label>Punkt dla<select class="field" id="point">' +
+      options(
+        ["Bez zmiany wyniku", ...teams.map((a) => esc(a.name))],
+        (e?.point ?? -1) + 1,
+      ) +
+      "</select></label>" +
+      (e
+        ? '<div class="row"><button id="review" type="button">▶ Odtwórz akcję</button><button type="button" id="remove">Usuń</button></div>'
+        : ""),
+    () => {
+      const item = {
+        time: t,
+        name: $("desc").value,
+        kind: +$("kind").value + 1,
+        player: +$("person").value,
+        point: +$("point").value - 1,
+      };
+      if (e) Object.assign(e, item);
+      else events.push(item);
+      save();
+      render();
+    },
+  );
+  if (e) {
+    $("review").onclick = () => {
+      dialog.close();
+      jump(e.time - 2);
+      play();
+    };
+    $("remove").onclick = () => {
+      events.splice(events.indexOf(e), 1);
+      save();
+      render();
+      dialog.close();
+    };
+  }
+}
+$("add").onclick = () => edit();
+$("players").onclick = () =>
+  modal(
+    "Zawodnicy",
+    Array.from(
+      { length: 12 },
+      (_, i) =>
+        '<button type="button" class="person">' +
+        who(i) +
+        " · " +
+        events.filter((e) => e.player === i).length +
+        " zdarzeń</button>",
+    ).join(""),
+  );
+form.onclick = (e) => {
+  if (!e.target.matches(".person")) return;
+  const i = Array.from(form.querySelectorAll(".person")).indexOf(e.target);
+  const list = events.filter((e) => e.player === i);
+  modal(
+    who(i),
+    "<p>" +
+      kinds
+        .slice(1)
+        .map(
+          (name, j) => name + " " + list.filter((e) => e.kind === j + 1).length,
+        )
+        .join(" · ") +
+      "</p>" +
+      list
+        .map(
+          (e) =>
+            '<button type="button" class="action">' +
+            clock(e.time) +
+            " " +
+            esc(e.name) +
+            "</button>",
+        )
+        .join(""),
+  );
+  form.querySelectorAll(".action").forEach(
+    (btn, j) =>
+      (btn.onclick = () => {
+        jump(list[j].time);
+        edit(list[j]);
+      }),
+  );
+};
+$("home").onclick = () => {
+  filter = 0;
+  render();
+  $("viewer").scrollIntoView({ block: "nearest" });
+};
+$("help").onclick = () =>
+  modal(
+    "Jak analizować mecz?",
+    "<p>Wczytaj nagranie ze stałym kadrem całego boiska. W ustawieniach dobierz kolory koszulek i wpisz numery. Kliknij Model 3D i wybierz układ nagrania i wskaż przecięcia linii. Odtwarzaj film, aby śledzić pozycje.</p><p>Przyciskiem + oznaczaj punkty, błędy i dobre akcje. Błędy automatycznie spowalniają odtwarzanie na 3 sekundy meczu. Kliknij zdarzenie, by przejść do powtórki.</p><p>Dane meczu zapisują się w tej przeglądarce. Otwórz ponownie ten sam plik, by je przywrócić. Pozycje są obliczane na bieżąco.</p>",
+  );
+$("settings").onclick = () => settings(false);
+function settings(calibrate) {
+  modal(
+    "Ustawienia meczu",
+    teams
+      .map(
+        (a, i) =>
+          "<label>Drużyna " +
+          (i + 1) +
+          ' i kolor koszulek<div class="row"><input class="field" id="team' +
+          i +
+          '" required maxlength="14" value="' +
+          esc(a.name) +
+          '"><input aria-label="Kolor" type="color" id="color' +
+          i +
+          '" value="' +
+          a.color +
+          '"></div></label><label>Numery sześciu zawodników<input id="nums' +
+          i +
+          '" class="field" value="' +
+          a.nums.join(", ") +
+          '"></label>',
+      )
+      .join("") +
+      (local
+        ? '<p>Możesz pobrać kolory z obrazu. Kliknij kolejno koszulkę pierwszej i drugiej drużyny.</p><canvas id="sample"></canvas>'
+        : "") +
+      '<small id="validation"></small>' +
+      (local && !calibrate
+        ? '<button type="button" id="recal">Kalibruj boisko ponownie</button>'
+        : ""),
+    () => {
+      const next = teams.map((a, i) => ({
+        name: $("team" + i).value.trim(),
+        color: $("color" + i).value,
+        nums: $("nums" + i)
+          .value.trim()
+          .split(/[, ]+/)
+          .map(Number),
+      }));
+      if (
+        next.some(
+          (a) =>
+            !a.name ||
+            a.nums.length !== 6 ||
+            new Set(a.nums).size !== 6 ||
+            a.nums.some((n) => !Number.isInteger(n) || n < 0 || n > 99),
+        )
+      ) {
+        $("validation").textContent =
+          "Podaj nazwę i 6 różnych numerów od 0 do 99.";
+        return false;
+      }
+      if (local && next[0].color === next[1].color) {
+        $("validation").textContent =
+          "Obie próbki mają ten sam kolor. Wybierz inną klatkę lub ustaw różne kolory koszulek.";
+        return false;
+      }
+      if (local && next.some((a, i) => a.color !== teams[i].color)) {
+        corners = null;
+        detect = null;
+        frames.clear();
+        view(false);
+      }
+      teams = next;
+      save();
+      render();
+      if (calibrate) setTimeout(calibration, 0);
+    },
+    calibrate ? "Dalej · Kalibracja" : "Zapisz",
+  );
+  if (local) {
+    if (!calibrate)
+      $("recal").onclick = () => {
+        calibrate = true;
+        form.requestSubmit();
+      };
+    const ctx = snapshot($("sample"));
+    let k = 0;
+    $("sample").onclick = (e) => {
+      const [x, y] = coords(e);
+      const rgb = ctx.getImageData(
+        x * ctx.canvas.width,
+        y * ctx.canvas.height,
+        1,
+        1,
+      ).data;
+      $("color" + k).value =
+        "#" +
+        Array.from(rgb.slice(0, 3))
+          .map((v) => v.toString(16).padStart(2, "0"))
+          .join("");
+      k = 1 - k;
+    };
+  }
+}
+function coords(e) {
+  return [e.offsetX / e.target.clientWidth, e.offsetY / e.target.clientHeight];
+}
+function snapshot(el) {
+  el.width = video.videoWidth;
+  el.height = video.videoHeight;
+  const ctx = el.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(video, 0, 0);
+  return ctx;
+}
+function calibration() {
+  let points = [],
+    first = null;
+  const names = [
+    "Linia końcowa",
+    "Linia ataku (3 m)",
+    "Linia środkowa pod siatką",
+  ];
+  const classic = ["Lewy górny", "Prawy górny", "Prawy dolny", "Lewy dolny"];
+  modal(
+    "Kalibracja boiska",
+    `
+ <select class="field" id="layout" aria-label="Układ nagrania">
+ <option value="split">Veo · panorama w dwóch rzędach</option>
+ <option value="single">Pojedynczy prosty kadr</option></select>
+ <strong id="guide"></strong>
+ <canvas id="corners"></canvas>
+ <small id="step" aria-live="polite"></small>
+ <div class="row"><button id="undo" type="button">Cofnij punkt</button><button type="button" id="again">Od początku</button></div>
+ <small>Wskaż przecięcia linii na podłodze. Margines pod obrazem pozwala oszacować punkt poza kadrem. Śledzenie kolorów jest eksperymentalne. Sprawdź numery po zasłonięciach i przewijaniu.</small>`,
+    () => {
+      if (!valid()) return false;
+      if (split() && !first) {
+        first = points;
+        points = [];
+        refresh();
+        return false;
+      }
+      corners = split() ? { halves: [first, points] } : points;
+      save();
+      detect = tracker(video, corners, teams);
+      frames.clear();
+      sample = -1;
+      view(true);
+    },
+    "Pokaż model",
+  );
+  const el = $("corners"),
+    ctx = el.getContext("2d");
+  const split = () => $("layout").value === "split";
+  const count = () => (split() ? 6 : 4);
+  function valid() {
+    if (split()) return validHalf(points, first ? 1 : 0);
+    return (
+      points.length === 4 &&
+      points.every(([x, y], i) => {
+        const [u, v] = points[(i + 1) % 4],
+          [a, b] = points[(i + 2) % 4];
+        return (u - x) * (b - y) - (a - x) * (v - y) > 0.001;
+      })
+    );
+  }
+  function refresh() {
+    const width = (el.width = video.videoWidth),
+      height = video.videoHeight / (split() ? 2 : 1);
+    el.height = Math.ceil(height * (split() ? 1.12 : 1));
+    ctx.fillStyle = "#283244";
+    ctx.fillRect(0, 0, width, el.height);
+    ctx.filter = "brightness(145%)";
+    ctx.drawImage(
+      video,
+      0,
+      first ? height : 0,
+      width,
+      height,
+      0,
+      0,
+      width,
+      height,
+    );
+    ctx.filter = "none";
+    const n = points.length;
+    $("guide").textContent = split()
+      ? first
+        ? "2/2 · Prawa połowa (dolny obraz)"
+        : "1/2 · Lewa połowa (górny obraz)"
+      : "Całe boisko";
+    $("step").textContent =
+      n === count()
+        ? valid()
+          ? "Sprawdź zaznaczone linie."
+          : "Błędna kolejność lub położenie punktów. Cofnij i popraw."
+        : n +
+          1 +
+          " / " +
+          count() +
+          " · " +
+          (split()
+            ? names[Math.floor(n / 2)] +
+              " × " +
+              (n % 2 ? "bliższa" : "dalsza") +
+              " linia boczna"
+            : classic[n]);
+    const submit = form.querySelector(".primary");
+    submit.textContent =
+      split() && !first ? "Dalej · Prawa połowa" : "Pokaż model";
+    submit.disabled = !valid();
+    $("undo").disabled = !n;
+    ctx.strokeStyle = "#bcfa65";
+    ctx.lineWidth = width * 0.003;
+    const edges = split()
+      ? [
+          [0, 1],
+          [2, 3],
+          [4, 5],
+          [0, 2],
+          [2, 4],
+          [1, 3],
+          [3, 5],
+        ]
+      : [
+          [0, 1],
+          [1, 2],
+          [2, 3],
+          [3, 0],
+        ];
+    for (const [a, b] of edges)
+      if (points[a] && points[b]) {
+        ctx.beginPath();
+        ctx.moveTo(points[a][0] * width, points[a][1] * height);
+        ctx.lineTo(points[b][0] * width, points[b][1] * height);
+        ctx.stroke();
+      }
+    points.forEach(([x, y], i) => {
+      ctx.beginPath();
+      ctx.arc(x * width, y * height, width * 0.012, 0, Math.PI * 2);
+      ctx.fillStyle = "#bcfa65";
+      ctx.fill();
+      ctx.fillStyle = "black";
+      ctx.font = "bold " + width * 0.018 + "px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(i + 1, x * width, y * height);
+    });
+  }
+  if (Array.isArray(corners)) $("layout").value = "single";
+  $("layout").onchange = $("again").onclick = () => {
+    points = [];
+    first = null;
+    refresh();
+  };
+  $("undo").onclick = () => {
+    points.pop();
+    refresh();
+  };
+  el.onclick = (e) => {
+    if (points.length >= count()) return;
+    const [x, y] = coords(e);
+    points.push([x, (y * el.height * (split() ? 2 : 1)) / video.videoHeight]);
+    refresh();
+  };
+  refresh();
+}
+$("model").onclick = () => {
+  if (local && !detect) settings(true);
+  else view(true);
+};
+$("film").onclick = () => (local ? view(false) : $("file").click());
+$("upload").onclick = () => $("file").click();
+$("file").onchange = () => {
+  const file = $("file").files[0];
+  if (!file) return;
+  pause();
+  $("file").value = "";
+  const url = URL.createObjectURL(file);
+  const probe = document.createElement("video");
+  probe.onerror = () => {
+    URL.revokeObjectURL(url);
+    modal(
+      "Nie można odczytać filmu",
+      "<p>Spróbuj pliku MP4 z kodekiem H.264 lub WebM.</p>",
+    );
+  };
+  probe.onloadeddata = () => {
+    if (!Number.isFinite(probe.duration) || !probe.duration)
+      return probe.onerror();
+    if (local) URL.revokeObjectURL(video.src);
+    local = true;
+    detect = null;
+    frames.clear();
+    sample = -1;
+    filter = 0;
+    key = "vollyguide:" + file.name + ":" + file.size + ":" + file.lastModified;
+    let saved;
+    try {
+      saved = JSON.parse(localStorage.getItem(key));
+    } catch {}
+    corners = saved?.corners;
+    teams = saved?.teams || defaults();
+    events = saved?.events || [];
+    if (!saved) {
+      teams[0].name = "Gospodarze";
+      teams[1].name = "Goście";
+    }
+    t = 0;
+    duration = probe.duration;
+    $("model").disabled = $("settings").disabled = true;
+    video.src = url;
+    $("tag").textContent = "NAGRANIE LOKALNE";
+    $("sound").hidden = false;
+    $("sound").innerHTML = icon(video.muted ? "volume-x" : "volume-2");
+    view(false);
+    render();
+  };
+  probe.src = url;
+};
+pause();
+render();
