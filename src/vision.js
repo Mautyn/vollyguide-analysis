@@ -32,7 +32,7 @@ export async function people(canvas) {
     result.dispose();
   }
 }
-import { mapping, panoramaMapping } from "./track";
+import { courtFoot, selectPlayers, mapping, panoramaMapping } from "./track";
 
 function tiles(points, aspect) {
   const xs = points.map((p) => p[0]),
@@ -73,7 +73,7 @@ function shirt(ctx, x, y, w, h) {
     rgb.map((a) => a.sort((x, y) => x - y)[Math.floor(a.length / 2)]),
   );
 }
-export function detector(video, corners, teams) {
+export function detector(video, corners, teams, zones = []) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 512;
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
@@ -117,19 +117,34 @@ export function detector(video, corners, teams) {
             mid > 512
           )
             continue;
-          const pos = project(
+          const row = corners.halves ? side : undefined;
+          const centerX = x + (w * mid) / 512,
+            centerY = (side + y + (h * (u + b)) / 1024) / rows.length;
+          if (
+            zones.some(
+              ([left, top, right, bottom]) =>
+                centerX >= left &&
+                centerX <= right &&
+                centerY >= top &&
+                centerY <= bottom,
+            )
+          )
+            continue;
+          const pos = courtFoot(
+            project,
             x + (w * mid) / 512,
             (side + y + (h * b) / 512) / rows.length,
-            side,
+            row,
+            !!corners.halves,
           );
-          if (!pos || !(Math.abs(pos[0]) < 10 && Math.abs(pos[1]) < 5.4))
-            continue;
+          if (!pos) continue;
           const color = shirt(ctx, mid, u, r - l, b - u);
           const costs = colors.map((ref) =>
             Math.hypot(...ref.map((v, i) => v - color[i])),
           );
           boxes.push({
             pos,
+            row,
             confidence,
             costs,
             crop: [
@@ -142,18 +157,38 @@ export function detector(video, corners, teams) {
         }
       }
     }
-    const unique = [];
+    const refined = [];
+    // Reject overlapping tiles before running the more expensive pose model.
     for (const box of boxes.sort((a, b) => b.confidence - a.confidence)) {
       if (
-        !unique.some(
-          ({ pos }) =>
-            Math.hypot(pos[0] - box.pos[0], pos[1] - box.pos[1]) < 0.52,
+        refined.some(
+          (b) =>
+            b.row === box.row &&
+            Math.hypot(b.pos[0] - box.pos[0], b.pos[1] - box.pos[1]) < 0.32,
         )
       )
-        unique.push(box);
+        continue;
+      const joints = await pose(box.crop);
+      if (joints) {
+        const [cx, cy, size] = box.crop;
+        // When both ankles are visible they locate the player better than
+        // the bottom of a detector box, especially in the overlapping rows.
+        if (joints[22] && joints[24]) {
+          const x = (cx + size * ((joints[22] + joints[24]) / 510 - 0.5)) / W;
+          const y =
+            (cy + size * ((joints[23] + joints[25]) / 510 - 0.47)) /
+            video.videoHeight;
+          const point = courtFoot(project, x, y, box.row, !!corners.halves);
+          if (!point) continue;
+          if (Math.hypot(point[0] - box.pos[0], point[1] - box.pos[1]) < 1.5)
+            box.pos = point;
+        }
+        box.pose = joints;
+      }
+      refined.push(box);
+      if (refined.length === 24) break;
     }
-    for (const box of unique.slice(0, 16)) box.pose = await pose(box.crop);
-    return unique;
+    return selectPlayers(refined);
   };
 }
 

@@ -1,3 +1,4 @@
+import { inferSides } from "./track.js";
 export const hz = 4;
 // Match recent tracks before allocating vacant shirt slots. Keep gaps visible.
 export function assign(boxes, history) {
@@ -10,11 +11,14 @@ export function assign(boxes, history) {
       .findIndex((frame) => frame[i]),
   );
   const candidates = [];
+  const leftTeam = inferSides(boxes);
   for (const box of boxes) {
     for (let i = 0; i < 12; i++) {
       const side = Math.floor(i / 6),
         age = recent[i];
-      const color = box.costs[side] - box.costs[1 - side];
+      if (leftTeam !== null && side !== (leftTeam + box.row) % 2) continue;
+      const color =
+        leftTeam === null ? box.costs[side] - box.costs[1 - side] : 0;
       let cost = 4 + color * 8 - box.confidence;
       if (age >= 0) {
         const last = history[history.length - 1 - age][i];

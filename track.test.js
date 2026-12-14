@@ -64,3 +64,58 @@ test("Overlap beyond the net is ignored on each side", () => {
 test("Collapsed zone rejected", () => {
   assert.equal(validHalf([...left.slice(0, 4), ...left.slice(2, 4)], 0), false);
 });
+
+import { courtFoot, selectPlayers, inferSides } from "./src/track.js";
+const candidate = (x, y, row, team, confidence = 0.8) => ({
+  pos: [x, y],
+  row,
+  costs: team ? [0.4, 0.01] : [0.01, 0.4],
+  confidence,
+});
+test("Keep the server, reject seats outside sidelines and projections into the other video row", () => {
+  assert.equal(
+    courtFoot(() => [3, -4.8], 0.4, 0.65, 1, true),
+    null,
+  );
+  assert.equal(
+    courtFoot(() => [-3, 0], 0.4, 0.55, 0, true),
+    null,
+  );
+  assert.deepEqual(
+    courtFoot(() => [-10, 1], 0.4, 0.32, 0, true),
+    [-10, 1],
+  );
+});
+test("Suppress duplicated shirts across the seam and tiles, keep opposing blockers", () => {
+  const a = candidate(-0.2, 0, 0, 0),
+    b = candidate(0.1, 0, 1, 1);
+  assert.deepEqual(
+    selectPlayers([
+      a,
+      candidate(0.15, 0.1, 1, 0, 0.4),
+      b,
+      candidate(-0.35, 0, 0, 0, 0.6),
+    ]),
+    [a, b],
+  );
+});
+test("Limit each half independently and allow only one server behind a baseline", () => {
+  const boxes = Array.from({ length: 8 }, (_, i) => candidate(-1, i - 4, 0, 0));
+  assert.equal(selectPlayers(boxes).length, 6);
+  assert.equal(
+    selectPlayers([candidate(10, 0, 1, 1), candidate(10, 2, 1, 1)]).length,
+    1,
+  );
+});
+test("Infer sides from groups despite one different shirt, including after side swap", () => {
+  const boxes = [
+    candidate(-2, 1, 0, 0),
+    candidate(-4, 1, 0, 0),
+    candidate(-2, 2, 0, 1),
+    candidate(1, 2, 1, 1),
+    candidate(3, 1, 1, 1),
+  ];
+  assert.equal(inferSides(boxes), 0);
+  assert.equal(inferSides(boxes.map((b) => ({ ...b, row: 1 - b.row }))), 1);
+  assert.equal(inferSides(boxes.slice(0, 2)), null);
+});

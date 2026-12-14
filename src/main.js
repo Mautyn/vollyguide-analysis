@@ -132,7 +132,10 @@ function who(i) {
 function save() {
   if (local)
     try {
-      localStorage.setItem(key, JSON.stringify({ events, teams, corners }));
+      localStorage.setItem(
+        key,
+        JSON.stringify({ events, teams, corners, exclusions }),
+      );
     } catch {
       $("tag").textContent = "Brak miejsca na zapis";
     }
@@ -231,12 +234,22 @@ function render() {
   icons();
   update();
 }
+let exclusions = [],
+  preview = null;
+function singleFrame() {
+  return preview?.time === t && preview.detector === detect
+    ? preview.result
+    : null;
+}
 function paint() {
   if (model)
     draw(
       canvas,
       local
-        ? interpolate(ai, t, frequency) || frames.get(Math.floor(t * hz)) || []
+        ? singleFrame() ||
+            interpolate(ai, t, frequency) ||
+            frames.get(Math.floor(t * hz)) ||
+            []
         : demo(t),
       teams,
       rotation,
@@ -262,7 +275,9 @@ function update() {
   const rate = slow ? 0.25 : parseFloat($("speed").value);
   if (video.playbackRate !== rate) video.playbackRate = rate;
   const index = Math.floor(t * hz),
-    estimation = ai[Math.floor(t * frequency)];
+    estimation = singleFrame() || ai[Math.floor(t * frequency)];
+  $("checkFrame").hidden = !local || !detect;
+  $("checkFrame").disabled = video.seeking || video.readyState < 2;
   if (
     local &&
     !estimation &&
@@ -276,14 +291,14 @@ function update() {
   }
   if (local && model)
     $("hint").textContent = estimation
-      ? "AI · poza z filmu " +
+      ? (singleFrame() ? "Klatka AI · poza " : "AI · poza z filmu ") +
         estimation.filter((p) => p?.[2]).length +
         "/" +
         estimation.filter(Boolean).length +
         " · pozostałe neutralne"
       : frames.get(index)?.some(Boolean)
-        ? "Pozycje szacunkowe · poza neutralna"
-        : "Brak wykrytych koszulek w tej klatce";
+        ? "Pozycje szacunkowe · tylko kolor, bez AI"
+        : "Podgląd kolorów · brak wykryć";
   paint();
 }
 let last = 0;
@@ -307,6 +322,7 @@ function pause() {
   icons();
 }
 function play() {
+  preview = null;
   if (playing) return pause();
   if (t >= duration) jump(0);
   playing = true;
@@ -318,6 +334,7 @@ function play() {
   raf = requestAnimationFrame(loop);
 }
 function jump(value) {
+  preview = null;
   t = Math.max(0, Math.min(duration, value));
   if (local) video.currentTime = t;
   update();
@@ -330,7 +347,7 @@ $("speed").onchange = update;
 video.onseeked = update;
 video.onloadeddata = () => {
   $("batch").disabled = $("model").disabled = $("settings").disabled = false;
-  if (corners) detect = tracker(video, corners, teams);
+  if (corners) detect = tracker(video, corners, teams, exclusions);
   update();
 };
 $("full").onclick = () =>
@@ -509,6 +526,8 @@ $("help").onclick = () =>
   );
 $("settings").onclick = () => settings(false);
 function settings(calibrate) {
+  const zones = exclusions.slice();
+  let start = null;
   modal(
     "Ustawienia meczu",
     teams
@@ -532,7 +551,7 @@ function settings(calibrate) {
       )
       .join("") +
       (local
-        ? '<p>Możesz pobrać kolory z obrazu. Kliknij kolejno koszulkę pierwszej i drugiej drużyny.</p><canvas id="sample"></canvas>'
+        ? '<p>Możesz pobrać kolory z obrazu. Kliknij kolejno koszulkę pierwszej i drugiej drużyny.</p><canvas id="sample"></canvas><div class="row actions"><button type="button" id="mask">Wyklucz trybuny</button><button type="button" id="unmask">Cofnij strefę</button></div><small id="zoneInfo"></small>'
         : "") +
       '<small id="validation"></small>' +
       (local && !calibrate
@@ -565,12 +584,30 @@ function settings(calibrate) {
           "Obie próbki mają ten sam kolor. Wybierz inną klatkę lub ustaw różne kolory koszulek.";
         return false;
       }
+      if (local && start) {
+        $("validation").textContent =
+          "Wskaż drugi róg strefy albo zakończ zaznaczanie.";
+        return false;
+      }
       if (local && next.some((a, i) => a.color !== teams[i].color)) {
         corners = null;
         detect = null;
         ai = [];
         frames.clear();
         view(false);
+      }
+      if (local && JSON.stringify(zones) !== JSON.stringify(exclusions)) {
+        if (
+          ai.length &&
+          !confirm("Zmiana stref usunie obecną analizę z pamięci. Kontynuować?")
+        )
+          return false;
+        exclusions = zones;
+        frames.clear();
+        sample = -1;
+        ai = [];
+        preview = null;
+        if (corners) detect = tracker(video, corners, next, exclusions);
       }
       teams = next;
       save();
@@ -586,9 +623,65 @@ function settings(calibrate) {
         form.requestSubmit();
       };
     const ctx = snapshot($("sample"));
-    let k = 0;
+    let k = 0,
+      editing = false;
+    const redraw = () => {
+      const { width: w, height: h } = ctx.canvas;
+      ctx.drawImage(video, 0, 0, w, h);
+      ctx.fillStyle = "#ff344844";
+      ctx.strokeStyle = "#ff6979";
+      ctx.lineWidth = w / 350;
+      for (const [x, y, a, b] of zones) {
+        ctx.fillRect(x * w, y * h, (a - x) * w, (b - y) * h);
+        ctx.strokeRect(x * w, y * h, (a - x) * w, (b - y) * h);
+      }
+      if (start) {
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(start[0] * w - 4, start[1] * h - 4, 8, 8);
+      }
+      $("mask").textContent = editing
+        ? "Zakończ zaznaczanie"
+        : "Wyklucz trybuny";
+      $("unmask").disabled = !zones.length && !start;
+      $("zoneInfo").textContent =
+        "Strefy: " +
+        zones.length +
+        " · " +
+        (editing
+          ? start
+            ? "Kliknij przeciwległy róg."
+            : "Kliknij pierwszy róg trybun, omijając boisko."
+          : "Wykrycia z zaznaczonego tła będą pomijane.");
+    };
+    $("mask").onclick = () => {
+      editing = !editing;
+      start = null;
+      redraw();
+    };
+    $("unmask").onclick = () => {
+      if (start) start = null;
+      else zones.pop();
+      redraw();
+    };
+    redraw();
     $("sample").onclick = (e) => {
       const [x, y] = coords(e);
+      if (editing) {
+        if (!start) start = [x, y];
+        else {
+          zones.push([
+            Math.min(x, start[0]),
+            Math.min(y, start[1]),
+            Math.max(x, start[0]),
+            Math.max(y, start[1]),
+          ]);
+          start = null;
+        }
+        redraw();
+        return;
+      }
+      if (zones.some(([l, t, r, b]) => x >= l && x <= r && y >= t && y <= b))
+        return;
       const rgb = ctx.getImageData(
         x * ctx.canvas.width,
         y * ctx.canvas.height,
@@ -648,7 +741,7 @@ function calibration() {
       }
       corners = split() ? { halves: [first, points] } : points;
       save();
-      detect = tracker(video, corners, teams);
+      detect = tracker(video, corners, teams, exclusions);
       ai = [];
       frames.clear();
       sample = -1;
@@ -825,6 +918,7 @@ $("file").onchange = () => {
       saved = JSON.parse(localStorage.getItem(key));
     } catch {}
     corners = saved?.corners;
+    exclusions = saved?.exclusions ?? [];
     teams = saved?.teams || defaults();
     events = saved?.events || [];
     if (!saved) {
@@ -858,7 +952,14 @@ $("batch").onclick = () => {
     return;
   }
   const resultId = (rate) =>
-    JSON.stringify([1, key, corners, teams.map((a) => a.color), rate]);
+    JSON.stringify([
+      1,
+      key,
+      corners,
+      teams.map((a) => a.color),
+      rate,
+      ...exclusions,
+    ]);
   let total = Math.ceil(duration * frequency);
   modal(
     "Analiza całego meczu",
@@ -979,7 +1080,7 @@ $("batch").onclick = () => {
         source.onerror = reject;
       });
       const { detector } = await import("./vision");
-      const infer = detector(source, corners, teams);
+      const infer = detector(source, corners, teams, exclusions);
       while (ai.length < total && !stop) {
         await seekFrame(source, ai.length / frequency);
         const detections = await infer();
@@ -1003,4 +1104,32 @@ $("batch").onclick = () => {
       if (ai.length) view(true);
     }
   };
+};
+
+// Freeze the player while inference reads multiple crops from this frame.
+$("checkFrame").onclick = async () => {
+  if (!detect || video.seeking || video.readyState < 2) return;
+  const time = t,
+    detectorAtStart = detect;
+  modal(
+    "Sprawdzanie klatki · " + clock(t),
+    '<p id="oneStatus">Wykrywam sylwetki i sprawdzam ich położenie względem linii boiska. To nie uruchamia analizy całego meczu.</p>',
+  );
+  const status = $("oneStatus");
+  const controller = new AbortController();
+  dialog.addEventListener("close", () => controller.abort(), { once: true });
+  try {
+    const { detector } = await import("./vision");
+    if (controller.signal.aborted) return;
+    const boxes = await detector(video, corners, teams, exclusions)();
+    if (controller.signal.aborted || time !== t || detectorAtStart !== detect)
+      return;
+    preview = { time, detector: detect, result: assign(boxes, []) };
+    dialog.close();
+    view(true);
+  } catch (error) {
+    console.error(error);
+    status.textContent =
+      "Nie udało się sprawdzić klatki. Sprawdź dostęp do plików modelu i spróbuj ponownie.";
+  }
 };

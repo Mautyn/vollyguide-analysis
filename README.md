@@ -33,6 +33,14 @@ Patrz od strony kamery. W panoramie zacznij od górnego obrazu. Każda para punk
 
 Na dolnym obrazie powtórz od przeciwnego końca w stronę siatki. Przy pojedynczym kadrze wskaż tylko cztery zewnętrzne rogi zgodnie z ruchem wskazówek zegara od lewego górnego. Powiększ kółkiem lub przyciskiem + do 32×. Przeciągnij kadr, kliknij punkt i popraw strzałkami o jeden piksel klatki źródłowej. Szary margines służy wyłącznie do oszacowania punktów poza kadrem.
 
+## Sprawdzenie wykryć przed analizą
+
+Szybki podgląd wykrywa plamy barwne. Cienie i tło mogą wyglądać jak koszulki. Po kalibracji zatrzymaj odtwarzanie na interesującej akcji i wybierz **Sprawdź klatkę AI**. Analiza jednej klatki działa niezależnie od analizy meczu i nie zapisuje wyniku do JSON. Bez historii ruchu numery są orientacyjne.
+
+W **Ustawieniach** wybierz **Wyklucz trybuny**, po czym wskaż dwa przeciwległe rogi prostokąta. Możesz powtórzyć to dla kolejnych stref. Pozostaw odsłonięte boisko, siatkę i strefę zagrywki. Kliknij **Zapisz**. Podgląd pomija zaznaczone piksele, a AI odrzuca sylwetki ze środkiem w tym obszarze. Zmiana stref wymaga ponownego przeliczenia wyników. Import JSON wymaga zgodnych stref.
+
+Pozycje poza liniami bocznymi są odrzucane. Za linią końcową zostaje miejsce dla jednego zagrywającego do 2 m od boiska. Przy siatce aplikacja porównuje położenie i kolory koszulek. Na każdą połowę przypada maksymalnie sześć wykryć. W panoramie przy wystarczającej różnicy barw o przypisaniu drużyny decyduje grupa zawodników na danej połowie. Te uproszczenia mogą pomijać obrony poza boiskiem i mylić zawodników w tłoku.
+
 ## Analiza AI na komputerze użytkownika
 
 Po kalibracji kliknij **Analiza AI → Rozpocznij analizę**. Modele MoveNet Lightning i [MobileNetV3 CenterNet](https://github.com/610265158/mobilenetv3_centernet) w konwersji z pakietu @vladmandic/human działają na procesorze przez TensorFlow.js i WebAssembly. Aplikacja ładuje model z tego samego hosta przy pierwszym użyciu. Nie wymaga konta, płatnego API, Pythona ani wysyłania nagrania.

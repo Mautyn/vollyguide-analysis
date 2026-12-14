@@ -704,3 +704,16 @@ dialog:has(#corners) form {
   white-space: normal;
   text-align: center;
 }
+#checkFrame {
+  background: #bcfa6519;
+  color: var(--lime);
+}
+@media (max-width: 680px) {
+  .toolbar {
+    flex-wrap: wrap;
+  }
+  #checkFrame {
+    order: 5;
+    width: 100%;
+  }
+}
