@@ -35,11 +35,13 @@ Na dolnym obrazie powtórz od przeciwnego końca w stronę siatki. Przy pojedync
 
 ## Sprawdzenie wykryć przed analizą
 
-Szybki podgląd wykrywa plamy barwne. Cienie i tło mogą wyglądać jak koszulki. Po kalibracji zatrzymaj odtwarzanie na interesującej akcji i wybierz **Sprawdź klatkę AI**. Analiza jednej klatki działa niezależnie od analizy meczu i nie zapisuje wyniku do JSON. Bez historii ruchu numery są orientacyjne.
+Szybki podgląd wykrywa plamy barwne. Cienie i tło mogą wyglądać jak koszulki. Po kalibracji zatrzymaj odtwarzanie na interesującej akcji i wybierz **Sprawdź klatkę AI**. Analiza jednej klatki działa niezależnie od analizy meczu i nie zapisuje wyniku do JSON. Bez historii ruchu numery są orientacyjne. Przejdź do **Wideo** bez przewijania, aby zobaczyć kolorowe ramki odpowiadające zawodnikom na modelu. Po zmianie czasu ramki znikają. Licznik pokazuje wykryte osoby z 12 i z 6 na drużynę, a następnie liczbę odczytów pozy.
+
+W panoramie jedna połowa odpowiada jednej drużynie. Jeśli automat zamieni drużyny, otwórz **Ustawienia → Górny obraz panoramy** i wybierz, kto gra u góry. Dolny obraz otrzyma drugą drużynę. Wybierz **Od początku meczu** lub aktualny czas, następnie **Dodaj ustawienie → Zapisz**. Przy zmianie stron powtórz operację od czasu zmiany. Przed zmianami pobierz wyniki, bo zmiana stron lub stref zeruje wcześniej wyliczoną analizę. Wczytanie wyniku wymaga tych samych ustawień. Kolory wizualizacji mogą być rozjaśnione lub zastąpione kontrastową parą. Nie zmienia to próbek używanych do detekcji.
 
 W **Ustawieniach** wybierz **Wyklucz trybuny**, po czym wskaż dwa przeciwległe rogi prostokąta. Możesz powtórzyć to dla kolejnych stref. Pozostaw odsłonięte boisko, siatkę i strefę zagrywki. Kliknij **Zapisz**. Podgląd pomija zaznaczone piksele, a AI odrzuca sylwetki ze środkiem w tym obszarze. Zmiana stref wymaga ponownego przeliczenia wyników. Import JSON wymaga zgodnych stref.
 
-Pozycje poza liniami bocznymi są odrzucane. Za linią końcową zostaje miejsce dla jednego zagrywającego do 2 m od boiska. Przy siatce aplikacja porównuje położenie i kolory koszulek. Na każdą połowę przypada maksymalnie sześć wykryć. W panoramie przy wystarczającej różnicy barw o przypisaniu drużyny decyduje grupa zawodników na danej połowie. Te uproszczenia mogą pomijać obrony poza boiskiem i mylić zawodników w tłoku.
+Pozycje poza liniami bocznymi są odrzucane. Za linią końcową zostaje miejsce dla jednego zagrywającego do 2 m od boiska. Przy siatce aplikacja porównuje położenie i kolory koszulek. Na każdą połowę przypada maksymalnie sześć wykryć. W trybie automatycznym aplikacja porównuje barwy grup graczy na obu połowach i przy niepewności korzysta z poprzedniej klatki. Gdy brakuje graczy, AI dodatkowo analizuje powiększone fragmenty obrazu, co wydłuża obliczenia. Te uproszczenia mogą pomijać obrony poza boiskiem i mylić zawodników w tłoku.
 
 ## Analiza AI na komputerze użytkownika
 

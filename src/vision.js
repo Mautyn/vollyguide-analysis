@@ -34,7 +34,7 @@ export async function people(canvas) {
 }
 import { courtFoot, selectPlayers, mapping, panoramaMapping } from "./track";
 
-function tiles(points, aspect) {
+function tiles(points, aspect, detail = false) {
   const xs = points.map((p) => p[0]),
     ys = points.map((p) => p[1]);
   const left = Math.max(0, Math.min(...xs) - 0.09),
@@ -44,15 +44,19 @@ function tiles(points, aspect) {
     bottom,
     Math.max(0.55, bottom - Math.min(...ys) + 0.26),
   );
-  const width = Math.min(1, height / aspect);
+  const cropHeight = detail ? height * 0.72 : height;
+  const top = detail
+    ? Math.max(0, Math.min(1 - cropHeight, Math.min(...ys) - 0.21))
+    : bottom - height;
+  const width = Math.min(1, cropHeight / aspect);
   const count = Math.max(1, Math.ceil(((right - left) / width - 1) / 0.72) + 1);
   return Array.from({ length: count }, (_, i) => [
     count === 1
       ? Math.max(0, Math.min(1 - width, (left + right - width) / 2))
       : left + ((right - left - width) * i) / (count - 1),
-    bottom - height,
+    top,
     width,
-    height,
+    cropHeight,
   ]);
 }
 function chroma(rgb) {
@@ -90,104 +94,177 @@ export function detector(video, corners, teams, zones = []) {
     ),
   );
   const pose = poseReader(video, H);
+  const patch = document.createElement("canvas");
+  patch.width = patch.height = 12;
+  const patchCtx = patch.getContext("2d", { willReadFrequently: true });
+  function torsoColor(video, [cx, cy, size], p) {
+    const x = (p[2] + p[4]) * 0.35 + (p[14] + p[16]) * 0.15;
+    const y = (p[3] + p[5]) * 0.35 + (p[15] + p[17]) * 0.15;
+    const side = Math.max(2, size * 0.08);
+    patchCtx.clearRect(0, 0, 12, 12);
+    patchCtx.drawImage(
+      video,
+      cx + size * (x / 255 - 0.5) - side / 2,
+      cy + size * (y / 255 - 0.5) - side / 2,
+      side,
+      side,
+      0,
+      0,
+      12,
+      12,
+    );
+    return shirt(patchCtx, 6, 0, 26, 18);
+  }
   const regions = rows.map((points) => tiles(points, W / H));
+  const details = rows.map((points) => tiles(points, W / H, true));
   return async () => {
-    const boxes = [];
-    for (const [side, areas] of regions.entries()) {
-      for (const [x, y, w, h] of areas) {
-        ctx.filter = "brightness(165%)";
-        ctx.drawImage(
-          video,
-          x * W,
-          (y + side) * H,
-          w * W,
-          h * H,
-          0,
-          0,
-          512,
-          512,
-        );
-        for (const [l, u, r, b, confidence] of await people(canvas)) {
-          const mid = (l + r) / 2;
-          if (
-            b - u < 24 ||
-            r - l < 6 ||
-            b - u < 0.85 * (r - l) ||
-            mid < 0 ||
-            mid > 512
+    const refined = [];
+    async function scan(regions, detail) {
+      const boxes = [];
+      for (const [side, areas] of regions.entries()) {
+        for (const [x, y, w, h] of areas) {
+          ctx.filter = detail
+            ? "brightness(195%) contrast(110%)"
+            : "brightness(165%)";
+          ctx.drawImage(
+            video,
+            x * W,
+            (y + side) * H,
+            w * W,
+            h * H,
+            0,
+            0,
+            512,
+            512,
+          );
+          for (const [l, u, r, b, confidence] of await people(canvas)) {
+            const mid = (l + r) / 2;
+            if (
+              b - u < 24 ||
+              r - l < 6 ||
+              b - u < 0.85 * (r - l) ||
+              mid < 0 ||
+              mid > 512
+            )
+              continue;
+            const row = corners.halves ? side : undefined;
+            const centerX = x + (w * mid) / 512,
+              centerY = (side + y + (h * (u + b)) / 1024) / rows.length;
+            if (
+              zones.some(
+                ([left, top, right, bottom]) =>
+                  centerX >= left &&
+                  centerX <= right &&
+                  centerY >= top &&
+                  centerY <= bottom,
+              )
+            )
+              continue;
+            const pos = courtFoot(
+              project,
+              x + (w * mid) / 512,
+              (side + y + (h * b) / 512) / rows.length,
+              row,
+              !!corners.halves,
+            );
+            if (!pos) continue;
+            const color = shirt(ctx, mid, u, r - l, b - u);
+            const costs = colors.map((ref) =>
+              Math.hypot(...ref.map((v, i) => v - color[i])),
+            );
+            boxes.push({
+              pos,
+              rect: [
+                W * (x + (w * l) / 512),
+                H * (side + y + (h * u) / 512),
+                (W * w * (r - l)) / 512,
+                (H * h * (b - u)) / 512,
+              ],
+              row,
+              confidence,
+              costs,
+              crop: [
+                W * (x + (w * mid) / 512),
+                H * (side + y + (h * (u + b)) / 1024),
+                (1.4 * Math.max((r - l) * W * w, (b - u) * H * h)) / 512,
+                side,
+              ],
+            });
+          }
+        }
+      }
+
+      // Reject overlapping tiles before running the more expensive pose model.
+      for (const box of boxes.sort((a, b) => b.confidence - a.confidence)) {
+        if (
+          refined.some(
+            (b) =>
+              b.row === box.row &&
+              Math.hypot(b.pos[0] - box.pos[0], b.pos[1] - box.pos[1]) < 0.32,
           )
-            continue;
-          const row = corners.halves ? side : undefined;
-          const centerX = x + (w * mid) / 512,
-            centerY = (side + y + (h * (u + b)) / 1024) / rows.length;
+        )
+          continue;
+        const joints = await pose(box.crop);
+        if (joints) {
+          const [cx, cy, size] = box.crop;
+          // When both ankles are visible they locate the player better than
+          // the bottom of a detector box, especially in the overlapping rows.
+          if (joints[22] && joints[24]) {
+            const x = (cx + size * ((joints[22] + joints[24]) / 510 - 0.5)) / W;
+            const y =
+              (cy + size * ((joints[23] + joints[25]) / 510 - 0.47)) /
+              video.videoHeight;
+            const point = courtFoot(project, x, y, box.row, !!corners.halves);
+            if (!point) continue;
+            if (Math.hypot(point[0] - box.pos[0], point[1] - box.pos[1]) < 1.5)
+              box.pos = point;
+          }
+          box.pose = joints;
+          // Re-sample only inside the shoulder/hip quadrilateral.
+          const torso = torsoColor(video, box.crop, joints);
+          if (torso)
+            box.costs = colors.map((ref) =>
+              Math.hypot(...ref.map((v, i) => v - torso[i])),
+            );
+          box.torso = [
+            cx +
+              size *
+                ((joints[2] + joints[4] + joints[14] + joints[16]) / 1020 -
+                  0.5),
+            cy +
+              size *
+                ((joints[3] + joints[5] + joints[15] + joints[17]) / 1020 -
+                  0.5),
+            size,
+          ];
           if (
-            zones.some(
-              ([left, top, right, bottom]) =>
-                centerX >= left &&
-                centerX <= right &&
-                centerY >= top &&
-                centerY <= bottom,
+            refined.some(
+              (b) =>
+                b.row === box.row &&
+                b.torso &&
+                Math.hypot(
+                  b.torso[0] - box.torso[0],
+                  b.torso[1] - box.torso[1],
+                ) <
+                  0.115 * Math.min(size, b.torso[2]),
             )
           )
             continue;
-          const pos = courtFoot(
-            project,
-            x + (w * mid) / 512,
-            (side + y + (h * b) / 512) / rows.length,
-            row,
-            !!corners.halves,
-          );
-          if (!pos) continue;
-          const color = shirt(ctx, mid, u, r - l, b - u);
-          const costs = colors.map((ref) =>
-            Math.hypot(...ref.map((v, i) => v - color[i])),
-          );
-          boxes.push({
-            pos,
-            row,
-            confidence,
-            costs,
-            crop: [
-              W * (x + (w * mid) / 512),
-              H * (side + y + (h * (u + b)) / 1024),
-              (1.4 * Math.max((r - l) * W * w, (b - u) * H * h)) / 512,
-              side,
-            ],
-          });
         }
+        if (detail && !joints) continue;
+        refined.push(box);
+        if (refined.length === 24) break;
       }
     }
-    const refined = [];
-    // Reject overlapping tiles before running the more expensive pose model.
-    for (const box of boxes.sort((a, b) => b.confidence - a.confidence)) {
-      if (
-        refined.some(
-          (b) =>
-            b.row === box.row &&
-            Math.hypot(b.pos[0] - box.pos[0], b.pos[1] - box.pos[1]) < 0.32,
-        )
-      )
-        continue;
-      const joints = await pose(box.crop);
-      if (joints) {
-        const [cx, cy, size] = box.crop;
-        // When both ankles are visible they locate the player better than
-        // the bottom of a detector box, especially in the overlapping rows.
-        if (joints[22] && joints[24]) {
-          const x = (cx + size * ((joints[22] + joints[24]) / 510 - 0.5)) / W;
-          const y =
-            (cy + size * ((joints[23] + joints[25]) / 510 - 0.47)) /
-            video.videoHeight;
-          const point = courtFoot(project, x, y, box.row, !!corners.halves);
-          if (!point) continue;
-          if (Math.hypot(point[0] - box.pos[0], point[1] - box.pos[1]) < 1.5)
-            box.pos = point;
-        }
-        box.pose = joints;
-      }
-      refined.push(box);
-      if (refined.length === 24) break;
-    }
+    await scan(regions, false);
+    const first = selectPlayers(refined);
+    const retry = details.map((areas, side) =>
+      first.filter((b) => rows.length === 1 || b.row === side).length <
+      (rows.length === 1 ? 12 : 6)
+        ? areas
+        : [],
+    );
+    if (retry.some((a) => a.length)) await scan(retry, true);
     return selectPlayers(refined);
   };
 }

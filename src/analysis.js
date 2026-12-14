@@ -1,7 +1,7 @@
-import { inferSides } from "./track.js";
+import { resolveSide } from "./track.js";
 export const hz = 4;
 // Match recent tracks before allocating vacant shirt slots. Keep gaps visible.
-export function assign(boxes, history) {
+export function assign(boxes, history, override = null, onMatch) {
   const result = Array(12).fill(null),
     used = new Set();
   const recent = result.map((_, i) =>
@@ -11,7 +11,7 @@ export function assign(boxes, history) {
       .findIndex((frame) => frame[i]),
   );
   const candidates = [];
-  const leftTeam = inferSides(boxes);
+  const leftTeam = resolveSide(boxes, override, history.at(-1));
   for (const box of boxes) {
     for (let i = 0; i < 12; i++) {
       const side = Math.floor(i / 6),
@@ -23,7 +23,7 @@ export function assign(boxes, history) {
       if (age >= 0) {
         const last = history[history.length - 1 - age][i];
         const d = Math.hypot(last[0] - box.pos[0], last[1] - box.pos[1]);
-        if (d > 2 + age * 0.9) continue;
+        if (d > 2 + age * 0.9 && leftTeam === null) continue;
         cost = d + 0.25 * age + color * 4 - box.confidence;
       } else if (color > 0.001) continue;
       candidates.push({ box, i, cost });
@@ -32,6 +32,7 @@ export function assign(boxes, history) {
   for (const { box, i } of candidates.sort((a, b) => a.cost - b.cost)) {
     if (result[i] || used.has(box)) continue;
     used.add(box);
+    onMatch?.(i, box);
     result[i] = box.pos.map((x) => Math.round(x * 100) / 100);
     if (box.pose) result[i].push(box.pose);
   }

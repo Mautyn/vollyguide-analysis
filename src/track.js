@@ -35,7 +35,7 @@ export function tracker(video, corners, teams, zones = []) {
       .match(/../g)
       .map((v) => parseInt(v, 16)),
   );
-  return (previous) => {
+  return (previous, override = null) => {
     ctx.drawImage(video, 0, 0, w, h);
     const data = ctx.getImageData(0, 0, w, h).data,
       mask = new Uint8Array(w * h),
@@ -117,7 +117,7 @@ export function tracker(video, corners, teams, zones = []) {
       });
     }
     const selected = selectPlayers(candidates);
-    const leftTeam = inferSides(selected);
+    const leftTeam = split ? resolveSide(selected, override, previous) : null;
     for (const box of selected) {
       const team = leftTeam === null ? box.id - 1 : (leftTeam + box.row) % 2;
       found[team].push({ point: box.pos, size: box.size });
@@ -251,4 +251,44 @@ export function inferSides(boxes) {
     (side) => side.reduce((s, n) => s + n, 0) / side.length,
   );
   return Math.abs(a - b) < 0.1 ? null : Number(a < b);
+}
+
+// Use one team per panoramic half even if every shirt is closer to one
+// reference. Relative colour differences survive an overall colour cast.
+export function resolveSide(boxes, override = null, previous = null) {
+  if (!boxes.length || boxes.some((b) => b.row == null)) return null;
+  if (override === 0 || override === 1) return override;
+  const confident = inferSides(boxes);
+  if (confident !== null) return confident;
+  const last = previous?.findIndex((p) => p && Math.abs(p[0]) > 0.05) ?? -1;
+  if (last >= 0) return (Number(previous[last][0] > 0) + Number(last >= 6)) % 2;
+  const mean = (row) => {
+    const group = boxes.filter((b) => b.row === row);
+    return (
+      group.reduce((a, b) => a + b.costs[1] - b.costs[0], 0) /
+      Math.max(1, group.length)
+    );
+  };
+  return Number(mean(0) < mean(1));
+}
+
+export function displayColors(teams) {
+  // Keep the original dark RGB samples for inference, not for rendering.
+  const rgb = teams.map((t) =>
+    t.color
+      .slice(1)
+      .match(/../g)
+      .map((v) => parseInt(v, 16)),
+  );
+  const bright = rgb.map((c) =>
+    c.map((v) => Math.round((v * 215) / Math.max(1, ...c))),
+  );
+  if (Math.hypot(...bright[0].map((v, i) => v - bright[1][i])) < 100)
+    return ["#39cb91", "#547aff"];
+  return bright.map((c, i) =>
+    Math.max(...rgb[i]) > 145
+      ? teams[i].color
+      : "#" +
+        c.map((v) => Math.max(30, v).toString(16).padStart(2, "0")).join(""),
+  );
 }

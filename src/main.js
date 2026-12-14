@@ -3,7 +3,7 @@ import { interpolate } from "./analysis";
 import { hz, assign, readFrames, seekFrame } from "./analysis";
 let ai = [],
   frequency = hz;
-import { validHalf } from "./track.js";
+import { displayColors, validHalf } from "./track.js";
 import "@fontsource-variable/manrope";
 import "./style.css";
 import {
@@ -134,7 +134,7 @@ function save() {
     try {
       localStorage.setItem(
         key,
-        JSON.stringify({ events, teams, corners, exclusions }),
+        JSON.stringify({ events, teams, corners, exclusions, sides }),
       );
     } catch {
       $("tag").textContent = "Brak miejsca na zapis";
@@ -156,7 +156,7 @@ function score() {
     }
   const label = (i) =>
     '<span><em style="--team:' +
-    teams[i].color +
+    displayColors(teams)[i] +
     '"></em>' +
     esc(teams[i].name) +
     "</span>";
@@ -234,12 +234,40 @@ function render() {
   icons();
   update();
 }
-let exclusions = [],
+let sides = [],
+  exclusions = [],
   preview = null;
+function sideAt(time) {
+  return corners?.halves
+    ? (sides.findLast((entry) => entry.time <= time)?.team ?? null)
+    : null;
+}
 function singleFrame() {
   return preview?.time === t && preview.detector === detect
     ? preview.result
     : null;
+}
+function drawDetections(rectangles) {
+  const el = $("marks");
+  el.width = video.videoWidth;
+  el.height = video.videoHeight;
+  const ctx = el.getContext("2d"),
+    palette = displayColors(teams);
+  const size = Math.max(12, el.width / 60);
+  ctx.font = "bold " + size + "px Arial";
+  for (const {
+    slot,
+    rect: [x, y, w, h],
+  } of rectangles) {
+    const team = Math.floor(slot / 6);
+    ctx.strokeStyle = palette[team];
+    ctx.lineWidth = size * 0.18;
+    ctx.strokeRect(x, y, w, h);
+    ctx.fillStyle = palette[team];
+    ctx.fillRect(x, y - size * 1.35, size * 1.8, size * 1.35);
+    ctx.fillStyle = "#040912";
+    ctx.fillText(teams[team].nums[slot % 6], x + size * 0.23, y - size * 0.29);
+  }
 }
 function paint() {
   if (model)
@@ -251,7 +279,9 @@ function paint() {
             frames.get(Math.floor(t * hz)) ||
             []
         : demo(t),
-      teams,
+      local
+        ? teams.map((team, i) => ({ ...team, color: displayColors(teams)[i] }))
+        : teams,
       rotation,
       top,
       local ? null : t,
@@ -276,6 +306,7 @@ function update() {
   if (video.playbackRate !== rate) video.playbackRate = rate;
   const index = Math.floor(t * hz),
     estimation = singleFrame() || ai[Math.floor(t * frequency)];
+  $("marks").hidden = model || !singleFrame();
   $("checkFrame").hidden = !local || !detect;
   $("checkFrame").disabled = video.seeking || video.readyState < 2;
   if (
@@ -286,16 +317,27 @@ function update() {
     !video.seeking &&
     video.readyState >= 2
   ) {
-    if (!frames.has(index)) frames.set(index, detect(frames.get(index - 1)));
+    if (!frames.has(index))
+      frames.set(index, detect(frames.get(index - 1), sideAt(t)));
     sample = index;
   }
   if (local && model)
     $("hint").textContent = estimation
-      ? (singleFrame() ? "Klatka AI · poza " : "AI · poza z filmu ") +
-        estimation.filter((p) => p?.[2]).length +
-        "/" +
+      ? (singleFrame() ? "Klatka AI" : "AI") +
+        " · " +
         estimation.filter(Boolean).length +
-        " · pozostałe neutralne"
+        "/12 graczy · " +
+        teams
+          .map(
+            (team, i) =>
+              team.name +
+              " " +
+              estimation.slice(i * 6, i * 6 + 6).filter(Boolean).length +
+              "/6",
+          )
+          .join(" · ") +
+        " · odczyty pozy " +
+        estimation.filter((p) => p?.[2]).length
       : frames.get(index)?.some(Boolean)
         ? "Pozycje szacunkowe · tylko kolor, bez AI"
         : "Podgląd kolorów · brak wykryć";
@@ -527,6 +569,7 @@ $("help").onclick = () =>
 $("settings").onclick = () => settings(false);
 function settings(calibrate) {
   const zones = exclusions.slice();
+  const changes = sides.slice();
   let start = null;
   modal(
     "Ustawienia meczu",
@@ -550,6 +593,16 @@ function settings(calibrate) {
           '"></label>',
       )
       .join("") +
+      (local && corners?.halves
+        ? `<fieldset id="sideSettings"><legend>Górny obraz panoramy · lewa połowa</legend>
+<small>Wskaż drużynę, jeśli kolory są mylące. Dolny obraz otrzyma drugą drużynę. Zmiany dotyczą podglądu i nowej analizy.</small>
+<select id="sideChoice" aria-label="Drużyna u góry" class="field"><option value="">Automatycznie</option>${options(
+            teams.map((team) => esc(team.name)),
+            sideAt(t),
+          )}</select>
+<select id="sideTime" class="field" aria-label="Początek ustawienia"><option value="0">Od początku meczu</option><option value="${t}">Od ${clock(t)}</option></select>
+<button type="button" id="markSide">Dodaj ustawienie</button><div id="sideList"></div></fieldset>`
+        : "") +
       (local
         ? '<p>Możesz pobrać kolory z obrazu. Kliknij kolejno koszulkę pierwszej i drugiej drużyny.</p><canvas id="sample"></canvas><div class="row actions"><button type="button" id="mask">Wyklucz trybuny</button><button type="button" id="unmask">Cofnij strefę</button></div><small id="zoneInfo"></small>'
         : "") +
@@ -589,19 +642,22 @@ function settings(calibrate) {
           "Wskaż drugi róg strefy albo zakończ zaznaczanie.";
         return false;
       }
-      if (local && next.some((a, i) => a.color !== teams[i].color)) {
-        corners = null;
-        detect = null;
-        ai = [];
-        frames.clear();
-        view(false);
-      }
-      if (local && JSON.stringify(zones) !== JSON.stringify(exclusions)) {
+      if ($("sideChoice") && $("sideChoice").dataset.pending)
+        $("markSide").click();
+      if (
+        local &&
+        (next.some((a, i) => a.color !== teams[i].color) ||
+          JSON.stringify(changes) !== JSON.stringify(sides) ||
+          JSON.stringify(zones) !== JSON.stringify(exclusions))
+      ) {
         if (
           ai.length &&
-          !confirm("Zmiana stref usunie obecną analizę z pamięci. Kontynuować?")
+          !confirm(
+            "Zmiana ustawień wykrywania usunie obecną analizę z pamięci. Kontynuować?",
+          )
         )
           return false;
+        sides = changes;
         exclusions = zones;
         frames.clear();
         sample = -1;
@@ -622,6 +678,40 @@ function settings(calibrate) {
         calibrate = true;
         form.requestSubmit();
       };
+    if ($("sideChoice")) {
+      const choice = $("sideChoice");
+      const redrawSides = () => {
+        $("sideList").replaceChildren();
+        changes.forEach((entry, i) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.textContent =
+            clock(entry.time) +
+            " · " +
+            (teams[entry.team]?.name ?? "Automatycznie") +
+            " ×";
+          btn.onclick = () => {
+            changes.splice(i, 1);
+            redrawSides();
+          };
+          $("sideList").append(btn);
+        });
+      };
+      choice.onchange = () => (choice.dataset.pending = "1");
+      $("markSide").onclick = () => {
+        const time = Number($("sideTime").value);
+        const index = changes.findIndex((e) => e.time === time);
+        if (index >= 0) changes.splice(index, 1);
+        changes.push({
+          time,
+          team: choice.value === "" ? null : Number(choice.value),
+        });
+        changes.sort((a, b) => a.time - b.time);
+        delete choice.dataset.pending;
+        redrawSides();
+      };
+      redrawSides();
+    }
     const ctx = snapshot($("sample"));
     let k = 0,
       editing = false;
@@ -919,6 +1009,7 @@ $("file").onchange = () => {
     } catch {}
     corners = saved?.corners;
     exclusions = saved?.exclusions ?? [];
+    sides = saved?.sides ?? [];
     teams = saved?.teams || defaults();
     events = saved?.events || [];
     if (!saved) {
@@ -959,6 +1050,7 @@ $("batch").onclick = () => {
       teams.map((a) => a.color),
       rate,
       ...exclusions,
+      ...sides,
     ]);
   let total = Math.ceil(duration * frequency);
   modal(
@@ -1084,7 +1176,7 @@ $("batch").onclick = () => {
       while (ai.length < total && !stop) {
         await seekFrame(source, ai.length / frequency);
         const detections = await infer();
-        ai.push(assign(detections, ai));
+        ai.push(assign(detections, ai, sideAt(ai.length / frequency)));
         const seconds =
           (((performance.now() - start) / 1000) * (total - ai.length)) /
           (ai.length - offset);
@@ -1124,7 +1216,15 @@ $("checkFrame").onclick = async () => {
     const boxes = await detector(video, corners, teams, exclusions)();
     if (controller.signal.aborted || time !== t || detectorAtStart !== detect)
       return;
-    preview = { time, detector: detect, result: assign(boxes, []) };
+    const rectangles = [];
+    preview = {
+      time,
+      detector: detect,
+      result: assign(boxes, [], sideAt(time), (slot, box) =>
+        rectangles.push({ slot, rect: box.rect }),
+      ),
+    };
+    drawDetections(rectangles);
     dialog.close();
     view(true);
   } catch (error) {

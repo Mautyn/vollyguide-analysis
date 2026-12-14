@@ -717,3 +717,30 @@ dialog:has(#corners) form {
     width: 100%;
   }
 }
+#sideSettings {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  display: grid;
+  gap: 8px;
+}
+#sideSettings legend {
+  font-weight: 700;
+}
+#sideList button {
+  background: #283343;
+  color: white;
+  margin: 3px;
+}
+#markSide {
+  color: var(--lime);
+}
+#hint {
+  width: max-content;
+}
+#marks {
+  object-fit: contain;
+  pointer-events: none;
+  inset: 0;
+}
