@@ -1233,3 +1233,5 @@ $("checkFrame").onclick = async () => {
       "Nie udało się sprawdzić klatki. Sprawdź dostęp do plików modelu i spróbuj ponownie.";
   }
 };
+
+if (import.meta.env.MODE === "desktop") void import("./desktop.tsx");
