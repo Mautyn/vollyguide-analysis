@@ -1,21 +1,32 @@
-# VollyGuide
+# VollyGuide Desktop
 
-Polski prototyp analizy siatkówki halowej 6 na 6. Działa bez kont i serwera aplikacji. Uruchom w Node 22.12+ lub 24.
+Aplikacja do lokalnej analizy siatkówki 6 na 6. Wersja 0.1 dla Windows 11 x64 przenosi dotychczasowe narzędzia do okna Tauri i dodaje diagnostykę sprzętu. Analiza filmu działa jeszcze na CPU. Obsługa CUDA obejmuje na razie wykrywanie urządzeń.
 
-[Aktualny stan projektu](PROJECT_CONTEXT.md) · [Dziennik sesji](SESSION_LOG.md) · [Zasady pracy](AGENTS.md)
+[Aktualny stan projektu](PROJECT_CONTEXT.md) · [Dziennik sesji](SESSION_LOG.md) · [Zasady pracy](AGENTS.md) · [Archiwum wersji webowej](https://github.com/Mautyn/vollyguide-analysis/tree/archive/web-2026-12-15)
 
-[Podsumowanie sesji z 14 grudnia 2026 r. – stan projektu i kolejne kroki](VollyGuide-podsumowanie.md)
+## Instalacja wersji testowej
 
-```sh
+1. Po zalogowaniu do GitHub otwórz [kompilacje Windows](https://github.com/Mautyn/vollyguide-analysis/actions/workflows/desktop.yml?query=branch%3Adesktop). Wybierz udane uruchomienie dla gałęzi desktop.
+2. W sekcji **Artifacts** pobierz **VollyGuide-Windows-x64**. Rozpakuj ZIP i uruchom instalator EXE. Pakiet testowy nie ma podpisu wydawcy. Instalator może potrzebować internetu do instalacji WebView2, jeśli tego składnika brakuje.
+3. Uruchom VollyGuide i kliknij **Sprzęt**. Sprawdź nazwę GPU oraz ilość VRAM. Sterownik NVIDIA musi być zainstalowany na laptopie. Python jest dołączony do procesu diagnostycznego.
+4. Wybierz **Wczytaj mecz** i sprawdź odtwarzanie lokalnego MP4, kalibrację oraz **Sprawdź klatkę AI**. Dane przeglądarki nie przenoszą się automatycznie do WebView2. Zachowaj poprzednie wyniki i ustawienia.
+
+## Budowanie na Windows 11 x64
+
+Wymagane są Node.js 24, Python 3.12, Rust stable MSVC, Visual Studio Build Tools z C++ i Windows SDK oraz WebView2. W katalogu głównym wykonaj w PowerShell kolejno
+
+```powershell
 npm ci
-npm run dev
+node --test
+python -m unittest discover -s engine
+python -m pip install pyinstaller==6.16.0
+python -m PyInstaller --clean --onefile --distpath src-tauri/bin --name volly-engine engine/diagnostics.py
+npm run desktop:build
 ```
 
-## Wdrożenie
+Instalator trafia do `src-tauri/target/release/bundle/nsis/`. Po zbudowaniu procesu Pythona możesz użyć `npm run desktop:dev`. Sam interfejs sprawdzisz przez `npm run desktop:ui`. Diagnostyka wymaga połączenia z Tauri.
 
-W GitHub Pages wybierz **Settings → Pages → Deploy from a branch → main**. Działa zarówno folder **/(root)**, jak i **/docs**. Oba warianty korzystają z tych samych zasobów w `docs/assets`.
-
-Edytuj źródła w `src/`. Przed wysłaniem zmian uruchom `npm run pages` i uwzględnij w commicie wygenerowany `index.html` oraz katalog `docs/`. Pliki w `docs/assets/` są generowane automatycznie. Nie umieszczaj tam własnych plików. Na innych hostingach użyj `npm run build` i publikuj `dist/`. Lokalny podgląd kompilacji uruchamia `npm run preview`.
+## Dotychczasowy interfejs meczu
 
 ## Praca z meczem
 

@@ -23,3 +23,10 @@ Wpis odtworzony z widocznego fragmentu podsumowania użytkownika i historii Git.
 - Pobrano z gałęzi `main` [pełne podsumowanie](VollyGuide-podsumowanie.md) z commitu `6f2b7ef`. Zachowano oryginał i dodano odnośniki w README.
 - Uzupełniono kontekst o wyniki poprzedniej sesji, ustawienie drużyn i cele obu faz. Doprecyzowano zasady pracy z danymi demonstracyjnymi.
 - Sprawdzono lokalne odnośniki dokumentacji i format zmian. Pomiary wykryć pochodzą z poprzedniej sesji. Kolejny krok to porównanie śledzenia na tych samych klatkach jednej wymiany.
+
+## 2026-12-15 — VollyGuide Desktop 0.1
+
+- Zachowano wersję webową w `archive/web-2026-12-15`. Rozwój na `desktop` dla Windows 11 x64 i RTX 5050 Laptop. Dodano host Tauri 2, panel Sprzęt w React/TypeScript oraz lokalny proces Pythona korzystający z CUDA Driver API.
+- Po anulowaniu wstępnej kompilacji konfiguracji [GitHub Actions dla 8ded079](https://github.com/Mautyn/vollyguide-analysis/actions/runs/49560211434) pomyślnie zbudował i udostępnił instalator NSIS. Środowisko lokalne otrzymało HTTP 403 przy pobieraniu ZIP. Instalacja i praca na laptopie pozostają do potwierdzenia.
+- Przeszło 15 testów Node, 3 testy Pythona, sprawdzenie typów i budowanie interfejsu. W Chromium sprawdzono panel z symulowaną odpowiedzią oraz import syntetycznego godzinnego MP4, kalibrację, wynik i powtórki. Poprawiono selektor testu, aby wybierał przycisk w otwartym oknie.
+- Analiza meczu nadal działa na CPU. Dalsza praca obejmuje sprawdzenie instalacji, test obliczeń CUDA i porównanie detekcji na fragmencie rzeczywistej wymiany. Nie zmierzono przyspieszenia.

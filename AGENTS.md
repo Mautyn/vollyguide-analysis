@@ -10,7 +10,8 @@
 
 - Zachowaj istniejący interfejs i działające funkcje. Oddziel dane demonstracyjne od wyników analizy. Przed zmianą śledzenia prześledź przepływ danych od detekcji do modelu 3D.
 - Zachowaj lokalne przetwarzanie nagrań, bezpłatny dostęp i brak logowania. Nie dodawaj prywatnych nagrań, wyników z danymi użytkownika ani sekretów do repozytorium.
-- Edytuj źródła w `src/`. Po zmianach aplikacji wykonaj odpowiednie testy z [README](README.md). Przed publikacją na GitHub Pages uruchom `npm run pages` i uwzględnij wygenerowane `index.html` i `docs/`. Nie edytuj ręcznie `docs/assets/`.
+- Rozwijaj gałąź `desktop` dla Windows 11 x64 i RTX 5050 Laptop. Archiwum `archive/web-2026-12-15` pozostaw bez zmian. Nie publikuj kompilacji desktopowej przez GitHub Pages.
+- Interfejs jest w `src/`, host w `src-tauri/`, silnik Pythona w `engine/`. Testuj według README. Sprawdź wynik kompilacji Windows w Actions. Odróżniaj wykrycie CUDA od udanego uruchomienia modelu na GPU. Oznaczaj testy z symulowanym sprzętem.
 - Przy zmianach śledzenia osobno oceniaj liczbę wykryć, przypisanie drużyn i ciągłość tożsamości. Opisz rodzaj materiału i długość sprawdzonego odcinka.
 
 ## Na koniec sesji

@@ -1,15 +1,23 @@
 # VollyGuide — aktualny stan projektu
 
-Stan dokumentacji na 15 grudnia 2026 r. Wersja aplikacji `4ab66bd`.
+Stan dokumentacji na 15 grudnia 2026 r. VollyGuide Desktop 0.1, gałąź `desktop`. Punkt odniesienia dla analizy to `4ab66bd`.
 Historię prac zawiera [dziennik sesji](SESSION_LOG.md).
 
-## Priorytet
+## Migracja na Windows 11
+
+Użytkownik zaakceptował samodzielną aplikację dla laptopa z RTX 5050. Ubuntu służy pomocniczo do rozwoju. Nie zakładamy wspólnej sieci. Archiwum webowe na GitHubie to `archive/web-2026-12-15` (commit `1cff1b6`).
+
+Tauri 2 osadza dotychczasowy interfejs Vite i Three.js. Nowy panel React i TypeScript wywołuje w Rust lokalny proces Pythona. Sterownik CUDA raportuje nazwę i pamięć GPU. Nie ma jeszcze inferencji CUDA, biblioteki SQLite ani natywnego dekodowania FFmpeg. Aktualny silnik TensorFlow.js działa na CPU. GitHub Actions buduje instalator NSIS dla Windows x64.
+
+Najbliższy cel to test instalacji na laptopie oraz pomiar tego samego fragmentu filmu na CPU i GPU. Najpierw zweryfikować operację tensorową na CUDA w PyTorch ze wsparciem Blackwell, potem porównać detektory przy tej samej kalibracji. Rejestrować czas dekodowania, inferencji i całego przebiegu, zużycie VRAM oraz jakość wykryć. Rozważyć NVDEC, ONNX Runtime i TensorRT po pomiarach. Zaplanować lokalny zapis wyników etapami w SQLite i wznowienie po przerwaniu.
+
+## Priorytet analizy
 
 Utrzymać stabilne wykrywanie i śledzenie 12 zawodników przez wiele kolejnych klatek, po sześciu w każdej drużynie. Użytkownik potwierdził znaczną poprawę po ostatniej aktualizacji. Pełna analiza godzinnego meczu na rzeczywistym nagraniu pozostaje do zweryfikowania.
 
 ## Cel i wymagania
 
-VollyGuide to polskojęzyczny prototyp aplikacji webowej do analizy siatkówki halowej 6 na 6. Aplikacja ma działać bez opłat i konta. Nagranie pozostaje na komputerze użytkownika. Użytkownik dysponuje wydajnym sprzętem i preferuje dokładność analizy nawet kosztem czasu obliczeń. Ważne są responsywny interfejs, wygodna obsługa i jakość kodu.
+VollyGuide to polskojęzyczna aplikacja desktopowa w fazie prototypu do analizy siatkówki halowej 6 na 6. Aplikacja ma działać bez opłat i konta. Nagranie pozostaje na komputerze użytkownika. Użytkownik dysponuje wydajnym sprzętem i preferuje dokładność analizy nawet kosztem czasu obliczeń. Ważne są responsywny interfejs, wygodna obsługa i jakość kodu.
 
 ## Nagranie i geometria boiska
 
@@ -34,7 +42,7 @@ VollyGuide to polskojęzyczny prototyp aplikacji webowej do analizy siatkówki h
 
 ## Uruchomienie
 
-Repozytorium `Mautyn/vollyguide-analysis`. Node.js 22.12+ lub 24, następnie `npm ci` i `npm run dev`. Projekt jest przygotowany do publikacji przez GitHub Pages z gałęzi `main`. Szczegóły uruchomienia, testów i wdrożenia zawiera [README](README.md).
+Instalację, budowanie na Windows i testy opisuje [README](README.md).
 
 ## Wyniki odniesienia i plan rozwoju
 

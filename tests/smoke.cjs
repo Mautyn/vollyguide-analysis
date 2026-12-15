@@ -51,7 +51,7 @@ const { chromium } = require("playwright");
     }
     await hit("#sample", 0.26, 0.32);
     await hit("#sample", 0.7, 0.32);
-    await p.click("dialog .primary");
+    await p.click("dialog[open] .primary");
     await p.waitForSelector("#corners");
     await p.selectOption("#layout", "single");
     await p.click("#plus");
@@ -74,12 +74,12 @@ const { chromium } = require("playwright");
       [0.05, 0.95],
     ])
       await hit("#corners", x, y);
-    await p.click("dialog .primary");
+    await p.click("dialog[open] .primary");
     await p.getByText("Pozycje szacunkowe", { exact: false }).waitFor();
     await p.click("#add");
     await p.fill("#desc", "As");
     await p.selectOption("#point", "1");
-    await p.click("dialog .primary");
+    await p.click("dialog[open] .primary");
     await p.locator("#score b").first().getByText("1").waitFor();
     await p.click("#players");
     await p.click(".person");
