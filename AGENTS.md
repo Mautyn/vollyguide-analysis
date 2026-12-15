@@ -8,6 +8,7 @@
 
 ## Podczas pracy
 
+- Zachowaj istniejący interfejs i działające funkcje. Oddziel dane demonstracyjne od wyników analizy. Przed zmianą śledzenia prześledź przepływ danych od detekcji do modelu 3D.
 - Zachowaj lokalne przetwarzanie nagrań, bezpłatny dostęp i brak logowania. Nie dodawaj prywatnych nagrań, wyników z danymi użytkownika ani sekretów do repozytorium.
 - Edytuj źródła w `src/`. Po zmianach aplikacji wykonaj odpowiednie testy z [README](README.md). Przed publikacją na GitHub Pages uruchom `npm run pages` i uwzględnij wygenerowane `index.html` i `docs/`. Nie edytuj ręcznie `docs/assets/`.
 - Przy zmianach śledzenia osobno oceniaj liczbę wykryć, przypisanie drużyn i ciągłość tożsamości. Opisz rodzaj materiału i długość sprawdzonego odcinka.

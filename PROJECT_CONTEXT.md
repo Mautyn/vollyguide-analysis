@@ -35,3 +35,21 @@ VollyGuide to polskojęzyczny prototyp aplikacji webowej do analizy siatkówki h
 ## Uruchomienie
 
 Repozytorium `Mautyn/vollyguide-analysis`. Node.js 22.12+ lub 24, następnie `npm ci` i `npm run dev`. Projekt jest przygotowany do publikacji przez GitHub Pages z gałęzi `main`. Szczegóły uruchomienia, testów i wdrożenia zawiera [README](README.md).
+
+## Wyniki odniesienia i plan rozwoju
+
+Według [podsumowania z 14 grudnia](VollyGuide-podsumowanie.md) po zmianach w `4ab66bd` liczba wykrytych graczy na krótkiej próbce wzrosła z 6 do 8 w chwili 0,35 s oraz z 7 do 11 zarówno w 3., jak i 7. sekundzie. W 3. sekundzie wykryto 6 i 5 graczy oraz odczytano 10 póz. To pomiary pojedynczych klatek. Klatka 08:42 i pełna analiza meczu pozostają do sprawdzenia. Odtwarzanie godzinnego filmu już działało.
+
+Dla opisanego ustawienia goście w granatowych strojach grają na górnym obrazie, zieloni na dolnym. Po wykluczeniu trybun porównaj te same fragmenty jednej wymiany przed poprawką i po niej. Szczegółowa procedura jest w sekcji 8 podsumowania.
+
+### Faza 1 — rekonstrukcja meczu zsynchronizowana z filmem
+
+1. Ograniczyć luki i duplikaty dzięki sąsiednim klatkom. Pokazywać pewność wykryć i umożliwić korektę.
+2. Utrzymać tożsamość po zasłonięciach, uwzględniając wygląd, odczyt numerów z wielu klatek, libero i zmiany zawodników. Rozważyć ByteTrack.
+3. Odtwarzać rzeczywiste ruchy z nagrania, w tym wyskoki, uderzenia i lądowania. Same znaczniki lub animacje demonstracyjne nie spełniają tego wymagania.
+4. Śledzić trajektorię piłki i kontakty, następnie rozpoznawać wymiany, akcje, punkty, sety i rotacje.
+5. Sprawdzić przetwarzanie fragmentami, pamięć, postęp i wznowienie na pełnym meczu. Ocenić Web Workers i WebGPU z obsługą urządzeń bez akceleracji.
+
+### Faza 2 — wsparcie trenera
+
+Po potwierdzeniu wiarygodności rekonstrukcji oceniać technikę, decyzje i skuteczność zawodników oraz ustawienie, rotacje i współpracę drużyny. Każde wyróżnione zagranie powinno wskazywać czas, uczestników i ten sam moment w filmie oraz modelu 3D. Przy błędach przewidziano zwolnioną powtórkę, oznaczenie problemu i sugestię poprawy.
