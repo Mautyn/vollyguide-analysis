@@ -2,6 +2,8 @@
 
 Polski prototyp analizy siatkówki halowej 6 na 6. Działa bez kont i serwera aplikacji. Uruchom w Node 22.12+ lub 24.
 
+[Podsumowanie sesji z 14 grudnia 2026 r. – stan projektu i kolejne kroki](VollyGuide-podsumowanie.md)
+
 ```sh
 npm ci
 npm run dev
